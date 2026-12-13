@@ -2,7 +2,7 @@
 // → ONE atomic LocalStore.commit (all records of an action saved together, or none).
 import { uuid, nowIso, isoDate, receiptNo, clone } from './util.js';
 import { lineTotalPaise, toMilli } from './money.js';
-import { PAYMENT_MODES, LABOUR_CATEGORY, paymentSnapshot, activePay } from './calc.js';
+import { PAYMENT_MODES, LABOUR_CATEGORY, paymentSnapshot, activePay, WALLETS, saleStatus, customerDues, customerKey } from './calc.js';
 
 export const DEFAULT_DEPARTMENTS = ['Pressing', 'Stitching', 'Cutting', 'Packing', 'Finishing', 'Embroidery', 'Washing', 'Other'];
 export const DEFAULT_SETTINGS = () => ({
@@ -25,12 +25,15 @@ export const DEFAULT_SETTINGS = () => ({
   factoryExpenseCategories: ['Electricity', 'Rent', 'Transport', 'Raw Materials', 'Food', 'Maintenance', LABOUR_CATEGORY, 'Other'],
   personalExpenseCategories: ['Food & Groceries', 'Household', 'Transport', 'Medical', 'Education', 'Shopping', 'Bills & Utilities', 'Family', 'Entertainment', 'Other'],
   openingCash: { date: '', amountPaise: 0 },
+  saleItems: ['Shirt', 'Trouser', 'Kurta', 'Jeans', 'T-shirt', 'Lower', 'Jacket', 'Other'],
+  defaultWallet: 'owner', // where money usually comes from / goes to: 'owner' = my own pocket, 'factory' = factory cash/bank
 });
 
 export class ValidationError extends Error {}
 const must = (cond, msg) => { if (!cond) throw new ValidationError(msg); };
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 const posInt = (n) => Number.isInteger(n) && n > 0;
+const wallet = (w) => (w === 'owner' ? 'owner' : 'factory');
 
 export class Repo {
   constructor(store, ns, { actor = 'local', deviceId = '' } = {}) {
@@ -169,7 +172,7 @@ export class Repo {
       const w = workers;
       ops.push({ coll: 'expenses_factory', record: {
         ...(prevExp || {}), id: expId, date: pay.date, category: LABOUR_CATEGORY, amountPaise: pay.amountPaise, mode: pay.mode,
-        linkedPaymentId: pay.id, workerId: pay.workerId, workerName: w.name, vendor: w.name,
+        linkedPaymentId: pay.id, workerId: pay.workerId, workerName: w.name, vendor: w.name, paidFrom: wallet(pay.paidFrom),
         notes: `${pay.type === 'advance' ? 'Advance' : 'Payment'} to ${w.name} (${w.code}) · ${pay.receiptNo}`,
         status: pay.status === 'reversed' ? 'reversed' : 'active', locked: true,
       } });
@@ -192,7 +195,7 @@ export class Repo {
     if (existing) return existing;
     const pay = {
       id: txnId, txnId, receiptNo: receiptNo(d.date, txnId), workerId: w.id, workerCode: w.code, workerName: w.name, department: w.department,
-      date: d.date, type, amountPaise: d.amountPaise, mode: type === 'adjustment' ? 'Adjustment' : d.mode,
+      date: d.date, type, amountPaise: d.amountPaise, mode: type === 'adjustment' ? 'Adjustment' : d.mode, paidFrom: wallet(d.paidFrom),
       periodFrom: d.periodFrom || '', periodTo: d.periodTo || '', notes: d.notes || '', status: 'active', history: [],
       createdAt: nowIso(),
     };
@@ -206,7 +209,8 @@ export class Repo {
     const p = await this.get('payments', id); must(p && activePay(p), 'Payment not found or reversed');
     const w = await this.get('workers', p.workerId);
     const changes = {};
-    for (const k of ['date', 'amountPaise', 'mode', 'notes', 'periodFrom', 'periodTo']) if (patch[k] !== undefined && patch[k] !== p[k]) changes[k] = { from: p[k], to: patch[k] };
+    if (patch.paidFrom !== undefined) patch = { ...patch, paidFrom: wallet(patch.paidFrom) };
+    for (const k of ['date', 'amountPaise', 'mode', 'notes', 'periodFrom', 'periodTo', 'paidFrom']) if (patch[k] !== undefined && patch[k] !== p[k]) changes[k] = { from: p[k], to: patch[k] };
     if (!Object.keys(changes).length) return p;
     const next = { ...p };
     for (const k of Object.keys(changes)) next[k] = patch[k];
@@ -237,7 +241,7 @@ export class Repo {
     must(d.category && d.category !== LABOUR_CATEGORY, d.category === LABOUR_CATEGORY ? 'Record worker payments from the Payments screen so they are linked automatically' : 'Category required');
     must(posInt(d.amountPaise), 'Amount must be greater than 0');
     must(PAYMENT_MODES.includes(d.mode), 'Select a payment mode');
-    const rec = { ...(prev || {}), id: prev?.id || uuid(), date: d.date, category: d.category, amountPaise: d.amountPaise, mode: d.mode, vendor: d.vendor || '', notes: d.notes || '', status: 'active' };
+    const rec = { ...(prev || {}), id: prev?.id || uuid(), date: d.date, category: d.category, amountPaise: d.amountPaise, mode: d.mode, paidFrom: wallet(d.paidFrom ?? prev?.paidFrom), vendor: d.vendor || '', notes: d.notes || '', status: 'active' };
     return (await this._commit([{ coll: 'expenses_factory', record: rec }, this._audit(prev ? 'expense.update' : 'expense.create', 'expenses_factory', rec.id, { amountPaise: rec.amountPaise, category: rec.category })]))[0];
   }
   async voidFactoryExpense(id, reason) {
@@ -262,16 +266,19 @@ export class Repo {
   }
   async deletePersonalExpense(id) {
     const e = await this.get('expenses_personal', id); must(e, 'Not found');
-    return (await this._commit([{ coll: 'expenses_personal', record: { ...e, deleted: true } }, this._audit('personal.delete', 'expenses_personal', id)]))[0];
+    const g = uuid();
+    await this._commit([this._del('expenses_personal', e, g, '', `Personal · ${e.category} · ₹${(e.amountPaise / 100).toFixed(2)} · ${String(e.date).slice(0, 10)}`), this._audit('personal.delete', 'expenses_personal', id)]);
+    return g;
   }
 
   // ---------------- cashbook ----------------
   async addCashEntry(d) {
-    must(['income', 'withdrawal', 'deposit', 'count'].includes(d.type), 'Invalid entry type');
+    must(['income', 'withdrawal', 'deposit', 'count', 'owner_in', 'owner_out'].includes(d.type), 'Invalid entry type');
     must(isDate(d.date), 'Valid date required');
     must(Number.isInteger(d.amountPaise) && (d.type === 'count' ? d.amountPaise >= 0 : d.amountPaise > 0), 'Amount must be greater than 0');
-    if (d.type === 'income') must(PAYMENT_MODES.includes(d.mode), 'Select a mode');
-    const rec = { id: uuid(), date: d.date, type: d.type, mode: d.type === 'income' ? d.mode : 'Cash', fromMode: d.fromMode || 'Bank Transfer', toMode: d.toMode || 'Bank Transfer',
+    const withMode = ['income', 'owner_in', 'owner_out'].includes(d.type);
+    if (withMode) must(PAYMENT_MODES.includes(d.mode), 'Select a mode');
+    const rec = { id: uuid(), date: d.date, type: d.type, mode: withMode ? d.mode : 'Cash', fromMode: d.fromMode || 'Bank Transfer', toMode: d.toMode || 'Bank Transfer',
       amountPaise: d.amountPaise, source: d.source || '', notes: d.notes || '', status: 'active' };
     return (await this._commit([{ coll: 'cashbook', record: rec }, this._audit(`cash.${d.type}`, 'cashbook', rec.id, { amountPaise: rec.amountPaise })]))[0];
   }
@@ -280,12 +287,223 @@ export class Repo {
     must(String(reason || '').trim().length >= 3, 'A reason is required');
     return (await this._commit([{ coll: 'cashbook', record: { ...c, status: 'void', voidReason: reason } }, this._audit('cash.void', 'cashbook', id, { reason })]))[0];
   }
+
+  // ---------------- sales (bills to customers) + money received against them ----------------
+  static nextBillNo(sales) {
+    const max = sales.reduce((m, x) => Math.max(m, parseInt(String(x.billNo || '').replace(/\D/g, ''), 10) || 0), 0);
+    return `BILL-${String(max + 1).padStart(4, '0')}`;
+  }
+  _saleItems(items) {
+    const out = [];
+    for (const it of items || []) {
+      const name = String(it.name || '').trim().replace(/\s+/g, ' ');
+      if (!name && !it.qty && !it.ratePaise) continue; // blank row
+      must(name, 'Each item needs a name');
+      const qty = Number(it.qty);
+      must(Number.isFinite(qty) && qty > 0 && toMilli(qty) > 0, `Quantity for “${name}” must be greater than 0`);
+      must(Number.isInteger(it.ratePaise) && it.ratePaise >= 0, `Rate for “${name}” must be 0 or more`);
+      out.push({ name, qty, unit: it.unit || 'pieces', ratePaise: it.ratePaise, totalPaise: lineTotalPaise(qty, it.ratePaise) });
+    }
+    must(out.length, 'Add at least one item');
+    return out;
+  }
+  _receipt(sale, r, batch) {
+    must(isDate(r.date), 'Valid date for the payment received');
+    must(posInt(r.amountPaise), 'Amount received must be greater than 0');
+    must(PAYMENT_MODES.includes(r.mode), 'Select how the money was received');
+    return { id: r.id || uuid(), saleId: sale.id, billNo: sale.billNo, customerName: sale.customerName, date: r.date, amountPaise: r.amountPaise,
+      mode: r.mode, into: wallet(r.into), notes: r.notes || '', batch: batch || '', status: 'active', createdAt: nowIso() };
+  }
+  /** New sale or edit. On create, `received` (optional) records money taken at the time of sale — in the same atomic save. */
+  async saveSale(d) {
+    const all = await this.all('sales', { includeDeleted: true });
+    const prev = d.id ? all.find((x) => x.id === d.id && !x.deleted) : null;
+    if (!prev && d.txnId) { const dup = all.find((x) => x.id === d.txnId); if (dup) return dup; } // double tap → same bill
+    must(isDate(d.date), 'Valid sale date required');
+    const customerName = String(d.customerName || '').trim().replace(/\s+/g, ' ');
+    must(customerName.length >= 2, 'Customer name is required');
+    const phone = String(d.customerPhone || '').replace(/\D/g, '').slice(-10);
+    must(!phone || /^[6-9]\d{9}$/.test(phone), 'Mobile must be a valid 10-digit Indian number');
+    const items = this._saleItems(d.items);
+    const subtotal = items.reduce((s, i) => s + i.totalPaise, 0);
+    const discount = d.discountPaise || 0;
+    must(Number.isInteger(discount) && discount >= 0 && discount <= subtotal, 'Discount must be between 0 and the bill amount');
+    const total = subtotal - discount;
+    must(total > 0, 'Bill total must be greater than 0');
+    const rec = {
+      ...(prev || {}), id: prev?.id || d.txnId || uuid(), billNo: prev?.billNo || Repo.nextBillNo(all), date: d.date,
+      customerName, customerPhone: phone, items, subtotalPaise: subtotal, discountPaise: discount, totalPaise: total,
+      notes: d.notes || '', status: 'active', history: [...(prev?.history || [])],
+    };
+    const ops = [];
+    if (prev) {
+      const st = saleStatus(prev, await this.all('sale_receipts'));
+      must(total >= st.received, `Bill total can’t be less than the ₹${(st.received / 100).toFixed(2)} already received — delete a payment first`);
+      rec.history.push({ at: nowIso(), by: this.actor, from: { total: prev.totalPaise, customer: prev.customerName, date: prev.date } });
+      ops.push({ coll: 'sales', record: rec, expectRev: prev.rev });
+      // keep the copy of bill no / customer on its payments in step
+      for (const r of st.receipts) if (r.customerName !== customerName) ops.push({ coll: 'sale_receipts', record: { ...r, customerName } });
+      ops.push(this._audit('sale.update', 'sales', rec.id, { billNo: rec.billNo, totalPaise: total }));
+    } else {
+      rec.createdAt = nowIso();
+      ops.push({ coll: 'sales', record: rec });
+      const got = d.received?.amountPaise || 0;
+      if (got) {
+        must(got <= total, 'Amount received can’t be more than the bill total');
+        ops.push({ coll: 'sale_receipts', record: this._receipt(rec, { ...d.received, date: d.received.date || d.date }) });
+      }
+      ops.push(this._audit('sale.create', 'sales', rec.id, { billNo: rec.billNo, totalPaise: total, receivedPaise: got }));
+    }
+    return (await this._commit(ops))[0];
+  }
+  /** Money received later against one bill. */
+  async receiveSalePayment(d) {
+    const sale = await this.get('sales', d.saleId); must(sale && !sale.deleted, 'Bill not found');
+    if (d.txnId && (await this.get('sale_receipts', d.txnId))) return this.get('sale_receipts', d.txnId);
+    const st = saleStatus(sale, await this.all('sale_receipts'));
+    must(st.due > 0, 'This bill is already fully paid');
+    must(posInt(d.amountPaise) && d.amountPaise <= st.due, `Amount must be between ₹0.01 and the ₹${(st.due / 100).toFixed(2)} still due`);
+    const r = this._receipt(sale, { ...d, id: d.txnId });
+    return (await this._commit([{ coll: 'sale_receipts', record: r }, this._audit('sale.receive', 'sale_receipts', r.id, { billNo: sale.billNo, amountPaise: r.amountPaise, into: r.into })]))[0];
+  }
+  /** Money received from a customer: settles their oldest due bills first. Returns the receipts created. */
+  async receiveFromCustomer(d) {
+    const key = customerKey(d.customer);
+    const dues = customerDues(await this.all('sales'), await this.all('sale_receipts')).rows.find((c) => c.key === key);
+    must(dues && dues.due > 0, 'Nothing is due from this customer');
+    must(posInt(d.amountPaise) && d.amountPaise <= dues.due, `Amount must be between ₹0.01 and the ₹${(dues.due / 100).toFixed(2)} due`);
+    let left = d.amountPaise; const batch = uuid(); const ops = [];
+    for (const { sale, due } of dues.dueBills) {
+      if (left <= 0) break;
+      const part = Math.min(left, due); left -= part;
+      ops.push({ coll: 'sale_receipts', record: this._receipt(sale, { ...d, amountPaise: part }, batch) });
+    }
+    ops.push(this._audit('sale.receive_customer', 'sale_receipts', batch, { customer: dues.name, amountPaise: d.amountPaise, bills: ops.length }));
+    return (await this._commit(ops)).slice(0, -1);
+  }
+  /** Deletes the bill together with every payment received against it (restorable from the Recycle bin). */
+  async deleteSale(id, reason = '') {
+    const s = await this.get('sales', id); must(s && !s.deleted, 'Bill not found');
+    const g = uuid(); const label = `${s.billNo} · ${s.customerName} · ₹${(s.totalPaise / 100).toFixed(2)} · ${s.date}`;
+    const ops = [this._del('sales', s, g, reason, label)];
+    for (const r of (await this.all('sale_receipts')).filter((x) => x.saleId === id)) ops.push(this._del('sale_receipts', r, g, reason, label));
+    ops.push(this._audit('sale.delete', 'sales', id, { reason, billNo: s.billNo, totalPaise: s.totalPaise }));
+    await this._commit(ops);
+    return g;
+  }
+  async deleteSaleReceipt(id, reason = '') {
+    const r = await this.get('sale_receipts', id); must(r && !r.deleted, 'Payment not found');
+    const g = uuid();
+    await this._commit([this._del('sale_receipts', r, g, reason, `Received · ${r.billNo} · ${r.customerName} · ₹${(r.amountPaise / 100).toFixed(2)} · ${r.date}`), this._audit('sale.receipt_delete', 'sale_receipts', id, { reason, amountPaise: r.amountPaise })]);
+    return g;
+  }
+
+  // ---------------- delete (soft, with Undo + Recycle bin) ----------------
+  // Deleted records keep deleted:true + a deleteGroup id, so they vanish from every list and total
+  // but can be restored together (e.g. a payment and its linked expense) until removed forever.
+  _del(coll, rec, group, reason, label) {
+    return { coll, record: { ...rec, deleted: true, deletedAt: nowIso(), deleteGroup: group, deleteReason: reason || '', deleteLabel: label || '' } };
+  }
+  async deleteProduction(id, reason = '') {
+    const p = await this.get('production', id); must(p && !p.deleted, 'Entry not found');
+    const g = uuid(); const label = `${p.workerName} · ${p.category} · ${p.qty} ${p.unit} · ${p.date}`;
+    await this._commit([this._del('production', p, g, reason, label), this._audit('production.delete', 'production', id, { reason, totalPaise: p.totalPaise })]);
+    return g;
+  }
+  /** Deletes the payment AND its single linked factory expense together (use Reverse if money actually came back). */
+  async deletePayment(id, reason = '') {
+    const p = await this.get('payments', id); must(p && !p.deleted, 'Payment not found');
+    const g = uuid(); const label = `${p.receiptNo} · ${p.workerName} · ₹${(p.amountPaise / 100).toFixed(2)} · ${p.date}`;
+    const ops = [this._del('payments', p, g, reason, label)];
+    const exp = await this.get('expenses_factory', Repo.linkedExpenseId(p.id));
+    if (exp && !exp.deleted) ops.push(this._del('expenses_factory', exp, g, reason, label));
+    ops.push(this._audit('payment.delete', 'payments', id, { reason, amountPaise: p.amountPaise, receiptNo: p.receiptNo }));
+    await this._commit(ops);
+    return g;
+  }
+  /** Records that belong to a worker (used to warn before deleting). */
+  async workerRecords(id) {
+    const att = (await this.all('attendance')).filter((a) => a.workerId === id);
+    const prod = (await this.all('production')).filter((p) => p.workerId === id);
+    const pays = (await this.all('payments')).filter((p) => p.workerId === id);
+    const exps = [];
+    for (const p of pays) { const e = await this.get('expenses_factory', Repo.linkedExpenseId(p.id)); if (e && !e.deleted) exps.push(e); }
+    return { attendance: att, production: prod, payments: pays, expenses: exps, total: att.length + prod.length + pays.length };
+  }
+  async deleteWorker(id, { withRecords = false, reason = '' } = {}) {
+    const w = await this.get('workers', id); must(w && !w.deleted, 'Worker not found');
+    const r = await this.workerRecords(id);
+    if (r.total && !withRecords) { const e = new ValidationError(`${w.name} has ${r.total} saved records`); e.code = 'has_records'; e.records = r; throw e; }
+    const g = uuid(); const label = `${w.code} · ${w.name}${r.total ? ` + ${r.total} records` : ''}`;
+    const ops = [this._del('workers', w, g, reason, label)];
+    for (const a of r.attendance) ops.push(this._del('attendance', a, g, reason, label));
+    for (const p of r.production) ops.push(this._del('production', p, g, reason, label));
+    for (const p of r.payments) ops.push(this._del('payments', p, g, reason, label));
+    for (const e of r.expenses) ops.push(this._del('expenses_factory', e, g, reason, label));
+    ops.push(this._audit('worker.delete', 'workers', id, { reason, code: w.code, records: r.total }));
+    await this._commit(ops);
+    return g;
+  }
+  async deleteFactoryExpense(id, reason = '') {
+    const e = await this.get('expenses_factory', id); must(e && !e.deleted, 'Expense not found');
+    must(!e.linkedPaymentId, 'This expense belongs to a worker payment — delete or reverse the payment instead');
+    const g = uuid();
+    await this._commit([this._del('expenses_factory', e, g, reason, `${e.category} · ₹${(e.amountPaise / 100).toFixed(2)} · ${e.date}`), this._audit('expense.delete', 'expenses_factory', id, { reason, amountPaise: e.amountPaise })]);
+    return g;
+  }
+  async deleteCashEntry(id, reason = '') {
+    const c = await this.get('cashbook', id); must(c && !c.deleted, 'Entry not found');
+    const g = uuid();
+    await this._commit([this._del('cashbook', c, g, reason, `Cashbook · ${c.type} · ₹${(c.amountPaise / 100).toFixed(2)} · ${c.date}`), this._audit('cash.delete', 'cashbook', id, { reason })]);
+    return g;
+  }
+  static BIN_COLLS = ['workers', 'sales', 'attendance', 'production', 'payments', 'expenses_factory', 'expenses_personal', 'cashbook', 'sale_receipts'];
+  /** Recycle bin: one entry per delete action, newest first. */
+  async recycleBin() {
+    const groups = new Map();
+    for (const coll of Repo.BIN_COLLS) {
+      for (const r of await this.all(coll, { includeDeleted: true })) {
+        if (!r.deleted) continue;
+        const g = r.deleteGroup || `legacy_${coll}_${r.id}`;
+        const e = groups.get(g) || { group: g, deletedAt: r.deletedAt || r.updatedAt || '', items: [], label: '', main: coll };
+        e.items.push({ coll, id: r.id });
+        const rank = Repo.BIN_COLLS.indexOf(coll);
+        if (!e.label || rank < Repo.BIN_COLLS.indexOf(e.main)) { e.main = coll; e.label = r.deleteLabel || r.name || r.category || r.id; }
+        if ((r.deletedAt || '') > e.deletedAt) e.deletedAt = r.deletedAt;
+        groups.set(g, e);
+      }
+    }
+    return [...groups.values()].sort((a, b) => (b.deletedAt || '').localeCompare(a.deletedAt || ''));
+  }
+  async restoreDeleted(group) {
+    const bin = await this.recycleBin(); const e = bin.find((x) => x.group === group); must(e, 'Nothing to restore');
+    const ops = [];
+    for (const it of e.items.filter((x) => x.coll === 'sale_receipts')) { // a payment can't come back without its bill
+      const r = await this.get('sale_receipts', it.id); const sale = r && (await this.get('sales', r.saleId));
+      must(sale && (!sale.deleted || e.items.some((x) => x.coll === 'sales' && x.id === sale.id)), 'Restore the bill first — this payment belongs to a deleted bill');
+    }
+    for (const it of e.items) {
+      const r = await this.get(it.coll, it.id); if (!r) continue;
+      const { deletedAt, deleteGroup, deleteReason, deleteLabel, ...rest } = r;
+      ops.push({ coll: it.coll, record: { ...rest, deleted: false } });
+    }
+    ops.push(this._audit('restore', e.main, e.items[0].id, { group, count: e.items.length }));
+    await this._commit(ops);
+    return e.items.length;
+  }
+  async deleteForever(group) {
+    const bin = await this.recycleBin(); const e = bin.find((x) => x.group === group); must(e, 'Not in the recycle bin');
+    await this.store.removeForever(this.ns, e.items);
+    await this._commit([this._audit('delete.forever', e.main, e.items[0].id, { group, count: e.items.length, label: e.label })]);
+    return e.items.length;
+  }
+
   // ---------------- customisable lists (add / edit / rename / delete) ----------------
   /**
    * kind: 'categories' | 'departments' | 'units' | 'statuses' | 'fcats' | 'pcats'
    * Items: categories {name, department}; statuses {code, label, value}; others plain strings.
    */
-  static LIST_KEYS = { categories: 'categories', departments: 'departments', units: 'units', statuses: 'attendanceStatuses', fcats: 'factoryExpenseCategories', pcats: 'personalExpenseCategories' };
+  static LIST_KEYS = { categories: 'categories', departments: 'departments', units: 'units', statuses: 'attendanceStatuses', fcats: 'factoryExpenseCategories', pcats: 'personalExpenseCategories', products: 'saleItems' };
   static keyOf(kind, item) { return kind === 'categories' ? item.name : kind === 'statuses' ? item.code : item; }
 
   /** How many saved records use an item (shown before renaming/deleting). */
@@ -297,6 +515,7 @@ export class Repo {
     if (kind === 'statuses') return { workers: 0, entries: has(await this.all('attendance'), (a) => a.status === key) };
     if (kind === 'fcats') return { workers: 0, entries: has(await this.all('expenses_factory'), (e) => e.category === key) };
     if (kind === 'pcats') return { workers: 0, entries: has(await this.all('expenses_personal'), (e) => e.category === key) };
+    if (kind === 'products') return { workers: 0, entries: has(await this.all('sales'), (x) => (x.items || []).some((i) => i.name === key)) };
     throw new ValidationError('Unknown list');
   }
 
@@ -338,7 +557,11 @@ export class Repo {
           if (touched || dept !== w.department) ops.push({ coll: 'workers', record: { ...w, rates, department: dept } });
         }
       }
-      if (updatePast) {
+      if (updatePast && kind === 'products') {
+        for (const r of await this.all('sales', { includeDeleted: true })) {
+          if ((r.items || []).some((i) => i.name === oldKey)) { ops.push({ coll: 'sales', record: { ...r, items: r.items.map((i) => (i.name === oldKey ? { ...i, name: newKey } : i)) } }); changedPast++; }
+        }
+      } else if (updatePast) {
         const field = { categories: ['production', 'category'], departments: ['production', 'department'], units: ['production', 'unit'], statuses: ['attendance', 'status'], fcats: ['expenses_factory', 'category'], pcats: ['expenses_personal', 'category'] }[kind];
         for (const r of await this.all(field[0], { includeDeleted: true })) {
           if (r[field[1]] === oldKey) { ops.push({ coll: field[0], record: { ...r, [field[1]]: newKey } }); changedPast++; }

@@ -8,6 +8,7 @@ import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
 import { expenseForm } from './expenses.js';
 import { trackerHtml, bindTracker } from './tracker.js';
+import { saleForm } from './sales.js';
 import { randomQuote } from './quotes.js';
 import { getLang } from './i18n.js';
 
@@ -26,7 +27,10 @@ export function render(v, ctx) {
   const expM = C.expenseStats(d.expenses_factory, mr);
   const persToday = C.expenseStats(d.expenses_personal, { from: td, to: td });
   const persM = C.expenseStats(d.expenses_personal, mr);
-  const first = !d.workers.length;
+  const salesT = C.salesStats(d.sales || [], d.sale_receipts || [], { from: td, to: td });
+  const salesM = C.salesStats(d.sales || [], d.sale_receipts || [], mr);
+  const dues = C.customerDues(d.sales || [], d.sale_receipts || []);
+  const first = !d.workers.length && !(d.sales || []).length;
   const h = new Date().getHours();
   const greet = h < 12 ? t('goodMorning') : h < 17 ? t('goodAfternoon') : t('goodEvening');
   const modeSum = (m) => expM.byMode.filter((x) => (m === 'Card' ? /Card/.test(x.key) : x.key === m)).reduce((s, x) => s + x.total, 0);
@@ -36,7 +40,8 @@ export function render(v, ctx) {
   const recent = [
     ...d.payments.map((p) => ({ at: p.createdAt, ic: 'wallet', title: `${t(p.type)} · ${p.workerName}`, sub: `${p.mode} · ${p.date}`, amt: p.status === 'reversed' ? `<s>${money(p.amountPaise)}</s>` : money(p.amountPaise) })),
     ...d.production.filter(C.activeProd).map((p) => ({ at: p.createdAt, ic: 'box', title: `${p.workerName} · ${p.category}`, sub: `${fmtQty(p.qty)} ${p.unit} · ${p.date}`, amt: money(p.totalPaise) })),
-    ...d.expenses_factory.filter((e) => !e.linkedPaymentId && C.activeExp(e)).map((e) => ({ at: e.createdAt, ic: 'receipt', title: e.category, sub: `${e.mode} · ${e.date}`, amt: money(e.amountPaise) })),
+    ...d.expenses_factory.filter((e) => !e.linkedPaymentId && C.activeExp(e)).map((e) => ({ at: e.createdAt, ic: 'receipt', title: `${e.category}${C.isOwner(e) ? ' · 👛' : ''}`, sub: `${e.mode} · ${e.date}`, amt: money(e.amountPaise) })),
+    ...(d.sales || []).filter(C.activeSale).map((s) => ({ at: s.createdAt, ic: 'bag', title: `${s.billNo} · ${s.customerName}`, sub: `${s.items.length} item(s) · ${s.date}`, amt: `<span style="color:var(--good)">+${money(s.totalPaise)}</span>` })),
   ].sort((a, b) => (b.at || '').localeCompare(a.at || '')).slice(0, 6);
 
   v.innerHTML = `
@@ -44,19 +49,22 @@ export function render(v, ctx) {
       <span class="orb o1" aria-hidden="true"></span><span class="orb o2" aria-hidden="true"></span>
       <h2>${esc(greet)}${S.settings.factoryName ? `, ${esc(S.settings.factoryName)}` : ''} 👋</h2>
       <p>${first ? esc(t('emptyBook')) : esc(CRUMB_DATE())}</p>
-      ${first ? '' : `<div class="hero-stats"><div>${t('todayPresent')}<b>${present}/${active.length}</b></div><div>${t('outstanding')}<b>${money(pp.payable)}</b></div><div>${t('todayExp')}<b>${money(expToday.total)}</b></div></div>`}
+      ${first ? '' : `<div class="hero-stats"><div>${t('salesToday')}<b>${money(salesT.billed)}</b></div><div>${t('toReceive')}<b>${money(dues.totalDue)}</b></div><div>${t('todayPresent')}<b>${present}/${active.length}</b></div><div>${t('todayExp')}<b>${money(expToday.total)}</b></div></div>`}
       <div class="btn-row">${first ? `<a class="btn white" href="#/settings">${icon('gear')} ${esc(t('setupFactory'))}</a><a class="btn" href="#/workers">${icon('users')} ${t('addWorker')}</a>`
-        : `<a class="btn white" href="#/attendance">${icon('calendar')} ${t('markAttendance')}</a><button class="btn" type="button" data-q="prod">${icon('box')} ${t('addProduction')}</button>`}</div>
+        : `<button class="btn white" type="button" data-q="sale">${icon('bag')} ${t('newSale')}</button><a class="btn" href="#/attendance">${icon('calendar')} ${t('markAttendance')}</a><button class="btn" type="button" data-q="prod">${icon('box')} ${t('addProduction')}</button>`}</div>
     </section>
     <div class="quote-card" id="quote" role="button" tabindex="0" title="Tap for another">${quoteInner(randomQuote(getLang()))}</div>
     <div class="quick hide-mobile">
       <a href="#/attendance"><span class="q-ico">${icon('calendar')}</span><span>${t('markAttendance')}<small>${att.length}/${active.length} marked today</small></span></a>
       <a href="#/production" data-q="prod"><span class="q-ico">${icon('box')}</span><span>${t('addProduction')}<small>${fmtQty(prodM.totalQty)} this month</small></span></a>
       <a href="#/payments" data-q="pay"><span class="q-ico">${icon('wallet')}</span><span>${t('recordPayment')}<small>${money(pp.payable)} pending</small></span></a>
+      <a href="#/sales" data-q="sale"><span class="q-ico">${icon('bag')}</span><span>${t('newSale')}<small>${money(salesM.billed)} ${t('thisMonth').toLowerCase()}</small></span></a>
       <a href="#/expenses" data-q="exp"><span class="q-ico">${icon('receipt')}</span><span>${t('addExpense')}<small>${money(expToday.total)} today</small></span></a>
     </div>
     ${trackerHtml(S)}
     <div class="kpis">
+      ${kpi(t('salesToday'), money(salesT.billed), `${t('salesMonth')}: ${money(salesM.billed)}`, 'accent', 'bag')}
+      ${kpi(t('toReceive'), money(dues.totalDue), `${dues.rows.filter((r) => r.due > 0).length} ${t('customers').toLowerCase()}`, dues.totalDue ? 'warn' : '', 'clock')}
       ${kpi(t('activeWorkers'), active.length, `${d.workers.length} total`, '', 'users')}
       ${kpi(t('todayPresent'), present, `${att.length}/${active.length} marked`, 'good', 'check')}
       ${kpi(t('todayAbsent'), absent, '', absent ? 'bad' : '', 'alert')}
@@ -89,7 +97,7 @@ export function render(v, ctx) {
   qc.onclick = shuffle; qc.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); shuffle(); } };
   v.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', (e) => {
     e.preventDefault();
-    ({ prod: productionForm, pay: paymentForm, exp: expenseForm })[b.dataset.q](ctx);
+    ({ prod: productionForm, pay: paymentForm, exp: expenseForm, sale: saleForm })[b.dataset.q](ctx);
   }));
 
   const days = []; for (let i = 29; i >= 0; i--) days.push(addDays(td, -i));

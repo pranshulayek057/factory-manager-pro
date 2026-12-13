@@ -4,7 +4,7 @@ import { esc } from './util.js';
 import { t } from './i18n.js';
 import { modal, toast, opt, field, icon, emptyState, chart, palette, askReason } from './dom.js';
 import { itemForm } from './lists.js';
-import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, workerOptions, csvButton, bindCsv, kpi, today, nameOf } from './common.js';
+import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, workerOptions, csvButton, bindCsv, kpi, today, nameOf, confirmDelete, undoToast } from './common.js';
 
 export function render(v, ctx) {
   const { S } = ctx;
@@ -32,10 +32,11 @@ function entries(body, ctx, opts) {
     ${list.map((p) => `<tr class="${p.status === 'void' ? 'is-void' : ''}"><td>${p.date}</td><td>${esc(nameOf(S, p.workerId))}</td><td>${esc(p.category)}<div class="small muted">${esc(p.department)}</div></td>
       <td class="hide-mobile small">${esc(p.description)}${p.batchRef ? `<div class="muted">#${esc(p.batchRef)}</div>` : ''}${p.editHistory?.length ? ' <span class="badge warn">edited</span>' : ''}</td>
       <td class="num">${fmtQty(p.qty)} <span class="muted small">${esc(p.unit)}</span></td><td class="num">${money(p.ratePaise)}</td><td class="num"><b>${money(p.totalPaise)}</b></td>
-      <td>${p.status !== 'void' ? `<button class="btn sm" data-edit="${p.id}" aria-label="${t('edit')}">${icon('edit')}</button>` : `<span class="badge">void</span>`}</td></tr>`).join('')}
+      <td>${p.status !== 'void' ? `<div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm" data-edit="${p.id}" aria-label="${t('edit')}">${icon('edit')}</button><button class="btn sm icon del" data-delp="${p.id}" aria-label="${t('deleteEntry')}" title="${t('deleteEntry')}">${icon('trash')}</button></div>` : `<span class="badge">void</span>`}</td></tr>`).join('')}
     </tbody><tfoot><tr><td colspan="4" class="hide-mobile">${t('total')}</td><td class="num">${fmtQty(stats.totalQty)}</td><td></td><td class="num">${money(stats.totalPaise)}</td><td></td></tr></tfoot></table></div>`
     : emptyState(S.data.workers.length ? 'No production entries in this range' : 'Add workers first, then record their production.')}`;
   body.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => productionForm(ctx, S.data.production.find((p) => p.id === b.dataset.edit)));
+  body.querySelectorAll('[data-delp]').forEach((b) => b.onclick = () => deleteProductionFlow(ctx, S.data.production.find((p) => p.id === b.dataset.delp)));
   bindCsv(body, 'p', `production_${opts.from}_${opts.to}.csv`, ['Date', 'Worker ID', 'Worker', 'Department', 'Category', 'Description', 'Qty', 'Unit', 'Rate', 'Total', 'Batch', 'Status', 'Notes'],
     () => list.map((p) => [p.date, p.workerCode, p.workerName, p.department, p.category, p.description, p.qty, p.unit, fromPaise(p.ratePaise), fromPaise(p.totalPaise), p.batchRef, p.status, p.notes]));
 }
@@ -98,7 +99,7 @@ export function productionForm(ctx, p = null) {
       ${field(t('notes'), `<textarea name="notes">${esc(p?.notes || '')}</textarea>`, 'full')}
       <div class="calc-box full"><span>${t('total')}</span><span id="calcTotal">₹0.00</span></div>
     </div>`,
-    foot: editing ? `<button type="button" class="btn danger" id="voidP" style="margin-right:auto">Void entry</button>` : '',
+    foot: editing ? `<button type="button" class="btn danger" id="delP" style="margin-right:auto">${icon('trash')} ${t('deleteEntry')}</button>` : '',
     onOpen: (f, close) => {
       const fillCats = (keep) => {
         const w = S.workerMap[f.workerId.value];
@@ -126,10 +127,7 @@ export function productionForm(ctx, p = null) {
       f.workerId.addEventListener('change', () => { fillCats(''); autoRate(); calc(); });
       f.category.addEventListener('change', () => { autoRate(); calc(); });
       f.qty.addEventListener('input', calc); f.rate.addEventListener('input', calc);
-      f.querySelector('#voidP')?.addEventListener('click', async () => {
-        const reason = await askReason('Void production entry', 'The entry stays in history (struck through) but no longer counts toward earnings.');
-        if (!reason) return; try { await S.repo.voidProduction(p.id, reason); toast('Entry voided', 'good'); close(); } catch (e) { toast(e.message, 'bad'); }
-      });
+      f.querySelector('#delP')?.addEventListener('click', () => { close(); setTimeout(() => deleteProductionFlow(ctx, p), 220); });
     },
     onSubmit: async (f) => {
       const ratePaise = toPaise(f.rate.value); const q = Number(String(f.qty.value).replace(/,/g, ''));
@@ -144,4 +142,13 @@ export function productionForm(ctx, p = null) {
       toast('Entry updated', 'good');
     },
   });
+}
+
+
+export async function deleteProductionFlow(ctx, p) {
+  if (!p) return;
+  const reason = await confirmDelete(t('deleteEntry'), `Delete <b>${esc(p.workerName)} · ${esc(p.category)} · ${p.qty} ${esc(p.unit)}</b> (${money(p.totalPaise)}, ${p.date})? The worker’s earnings go down by ${money(p.totalPaise)}.`);
+  if (reason === null) return;
+  const g = await ctx.S.repo.deleteProduction(p.id, reason);
+  undoToast(ctx, `${t('deletedMsg')} · ${money(p.totalPaise)}`, g);
 }

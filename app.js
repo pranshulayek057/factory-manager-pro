@@ -7,23 +7,24 @@ import { icon, $, toast, destroyCharts, modal, countUp } from './dom.js';
 import { installGlobalFeedback, fx, prefs } from './feedback.js';
 import { Lock, showLockScreen } from './lock.js';
 
-export const APP_VERSION = '2.2.0';
+export const APP_VERSION = '2.4.0';
 import { VIEWS } from './views.js';
 import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
 import { expenseForm } from './expenses.js';
 import { personalForm } from './personal.js';
 import { workerForm } from './workers.js';
+import { saleForm } from './sales.js';
 
 export const store = new LocalStore();
 export const S = { ns: NS, repo: null, deviceId: '', data: {}, settings: null, workerMap: {}, ui: {} };
 
 const NAV = [
-  ['main', [['overview', 'home'], ['attendance', 'calendar'], ['production', 'box'], ['payments', 'wallet']]],
-  ['money', [['factoryExpenses', 'receipt'], ['personalExpenses', 'user'], ['reports', 'book']]],
+  ['main', [['overview', 'home'], ['attendance', 'calendar'], ['production', 'box'], ['payments', 'wallet'], ['sales', 'bag']]],
+  ['money', [['myMoney', 'pocket'], ['factoryExpenses', 'receipt'], ['personalExpenses', 'user'], ['reports', 'book']]],
   ['manage', [['workers', 'users'], ['settings', 'gear']]],
 ];
-const ROUTES = { overview: 'overview', workers: 'workers', attendance: 'attendance', production: 'production', payments: 'payments', factoryExpenses: 'expenses', personalExpenses: 'personal', reports: 'reports', settings: 'settings' };
+const ROUTES = { overview: 'overview', workers: 'workers', attendance: 'attendance', production: 'production', payments: 'payments', factoryExpenses: 'expenses', personalExpenses: 'personal', reports: 'reports', settings: 'settings', sales: 'sales', myMoney: 'mymoney' };
 const route = () => { const r = (location.hash || '#/overview').slice(2).split('?')[0]; return Object.keys(ROUTES).find((k) => ROUTES[k] === r) || 'overview'; };
 const ls = { get: (k, d = null) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
 
@@ -149,7 +150,7 @@ function renderShell() {
     <nav class="bottomnav" aria-label="Quick navigation">
       ${[['overview', 'home', 'home'], ['attendance', 'calendar', 'attendance']].map(([k, ic, l]) => `<a href="#/${ROUTES[k]}" data-k="${k}" class="${k === cur ? 'active' : ''}">${icon(ic)}<span>${esc(t(l))}</span></a>`).join('')}
       <div class="fab-slot"><button class="fab" id="fab" type="button" aria-label="${esc(t('quickAdd'))}">${icon('plus')}</button></div>
-      ${[['production', 'box', 'production'], ['payments', 'wallet', 'payments']].map(([k, ic, l]) => `<a href="#/${ROUTES[k]}" data-k="${k}" class="${k === cur ? 'active' : ''}">${icon(ic)}<span>${esc(t(l))}</span></a>`).join('')}
+      ${[['sales', 'bag', 'sales'], ['myMoney', 'pocket', 'myMoney']].map(([k, ic, l]) => `<a href="#/${ROUTES[k]}" data-k="${k}" class="${k === cur ? 'active' : ''}">${icon(ic)}<span>${esc(t(l))}</span></a>`).join('')}
     </nav>
   </div>`;
   bindShell(document);
@@ -180,7 +181,7 @@ function openDrawer() {
 function openQuickAdd() {
   const ctxObj = ctx();
   const items = [
-    ['att', 'calendar', t('markAttendance')], ['prod', 'box', t('addProduction')], ['pay', 'wallet', t('recordPayment')],
+    ['sale', 'bag', `🛍️ ${t('newSale')}`], ['recv', 'cash', `💰 ${t('receivePayment')}`], ['att', 'calendar', t('markAttendance')], ['prod', 'box', t('addProduction')], ['pay', 'wallet', t('recordPayment')],
     ['exp', 'receipt', `${t('addExpense')} · ${t('factoryExpenses')}`], ['pers', 'user', t('addPersonal')], ['wrk', 'users', t('addWorker')],
   ];
   $('#fab')?.classList.add('open');
@@ -191,6 +192,8 @@ function openQuickAdd() {
     const k = e.target.closest('[data-q]')?.dataset.q; if (!k) return;
     m.close();
     setTimeout(() => {
+      if (k === 'sale') saleForm(ctxObj);
+      if (k === 'recv') { S.ui.sales = { ...(S.ui.sales || {}), tab: 'customers' }; location.hash = '#/sales'; }
       if (k === 'att') location.hash = '#/attendance';
       if (k === 'prod') productionForm(ctxObj);
       if (k === 'pay') paymentForm(ctxObj);
@@ -204,7 +207,7 @@ function openQuickAdd() {
 const ctx = () => ({ S, store, t, fx, prefs, APP_VERSION, lockApp: () => lockApp(), refreshLock: () => refreshLockState(), checkForUpdate: () => checkForUpdate(), refreshShell: async () => { await loadData(); renderShell(); renderView(false); }, rerender: () => renderView(false), reload: async () => { await loadData(); renderView(false); }, theme, doInstall, canInstall, backupInfo, markBackedUp });
 
 const CRUMB = { overview: () => new Date().toLocaleDateString(getLang() === 'hi' ? 'hi-IN' : 'en-IN', innerWidth < 600 ? { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) };
-const ORDER = ['overview', 'attendance', 'production', 'payments', 'factoryExpenses', 'personalExpenses', 'reports', 'workers', 'settings'];
+const ORDER = ['overview', 'attendance', 'production', 'payments', 'sales', 'myMoney', 'factoryExpenses', 'personalExpenses', 'reports', 'workers', 'settings'];
 let lastRoute = null;
 export function renderView(animate = true) {
   if (!S.repo) return;
@@ -218,15 +221,18 @@ export function renderView(animate = true) {
   document.title = `${t(k)} · Factory Manager Pro`;
   destroyCharts();
   const v = $('#view'); if (!v) return;
+  const fa = document.activeElement; const keep = fa && v.contains(fa) && fa.dataset?.f ? { f: fa.dataset.f, s: fa.selectionStart, e: fa.selectionEnd } : null;
   if (!animate) v.classList.remove('view-enter', 'from-right', 'from-left'); // data refresh: no replayed entrance animation
   try {
     VIEWS[ROUTES[k]].render(v, ctx());
     if (!window.__fmpReady) window.__fmpReady = Math.round(performance.now());
   } catch (e) { console.error(e); v.innerHTML = `<div class="banner bad">Display error: ${esc(e.message)}</div>`; }
+  if (keep) { const el = v.querySelector(`[data-f="${keep.f}"]`); if (el) { el.focus({ preventScroll: true }); try { if (keep.s !== null && keep.s !== undefined) el.setSelectionRange(keep.s, keep.e); } catch { /* date/select */ } } }
   if (animate) {
     v.classList.remove('view-enter', 'from-right', 'from-left'); void v.offsetWidth; v.classList.add('view-enter'); if (dir) v.classList.add(dir);
     countUp(v);
   }
+  if (/[?&]add=sale/.test(location.hash)) { history.replaceState(null, '', '#/sales'); setTimeout(() => saleForm(ctx()), 250); }
   if (/[?&]add=expense/.test(location.hash)) {
     const amt = document.getElementById('trkAmount');
     if (amt) { amt.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => amt.focus(), 350); history.replaceState(null, '', '#/overview'); }

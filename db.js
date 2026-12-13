@@ -8,7 +8,7 @@ import { uuid, nowIso, clone } from './util.js';
 export const DB_NAME = 'FactoryManagerPro_v2';
 export const DB_VERSION = 1;
 export const NS = 'local';
-export const COLLECTIONS = ['workers', 'attendance', 'production', 'payments', 'expenses_factory', 'expenses_personal', 'cashbook', 'audit_logs', 'settings'];
+export const COLLECTIONS = ['workers', 'attendance', 'production', 'payments', 'expenses_factory', 'expenses_personal', 'cashbook', 'sales', 'sale_receipts', 'audit_logs', 'settings'];
 
 const req = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const txDone = (tx) => new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error || new Error('Transaction aborted')); });
@@ -125,6 +125,18 @@ export class LocalStore {
   async putBlob(ns, id, data) { const tx = this.db.transaction('blobs', 'readwrite'); tx.objectStore('blobs').put({ ns, id, data }); await txDone(tx); }
   async getBlob(ns, id) { return (await req(this.db.transaction('blobs').objectStore('blobs').get([ns, id])))?.data || null; }
   async allBlobs(ns) { return (await req(this.db.transaction('blobs').objectStore('blobs').getAll())).filter((b) => b.ns === ns); }
+
+  /** Permanently remove specific records (Recycle bin → Delete forever). items: [{coll, id}] */
+  async removeForever(ns, items) {
+    const tx = this.db.transaction(['records', 'blobs'], 'readwrite');
+    const done = txDone(tx);
+    for (const { coll, id } of items) {
+      tx.objectStore('records').delete([ns, coll, id]);
+      if (coll === 'expenses_personal') tx.objectStore('blobs').delete([ns, `bill_${id}`]);
+    }
+    await done;
+    this.emit({ type: 'commit', ns, colls: [...new Set(items.map((i) => i.coll))] });
+  }
 
   /** Erase everything (used only by the "Erase all data" button after a typed confirmation). */
   async eraseAll(ns) {

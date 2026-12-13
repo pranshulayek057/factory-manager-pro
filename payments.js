@@ -3,7 +3,7 @@ import { toPaise, fromPaise } from './money.js';
 import { esc, uuid } from './util.js';
 import { t } from './i18n.js';
 import { modal, toast, opt, field, icon, emptyState, chart, palette, askReason, avatar } from './dom.js';
-import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, workerOptions, csvButton, bindCsv, kpi, today, nameOf, modeBadge } from './common.js';
+import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, workerOptions, csvButton, bindCsv, kpi, today, nameOf, modeBadge, confirmDelete, undoToast, walletField, bindWallet, walletBadge, defaultWallet } from './common.js';
 import { celebrate } from './tracker.js';
 import { receiptModel, receiptCanvas, downloadReceipt, printReceipt, shareWhatsApp, shareNative } from './receipts.js';
 
@@ -64,18 +64,25 @@ function history(body, ctx, st, tools) {
   body.innerHTML = `<div class="btn-row" style="margin-bottom:10px"><div class="spacer"></div>${csvButton('ph')}</div>
     ${list.length ? `<div class="table-wrap"><table><thead><tr><th>${t('date')}</th><th>${t('receipt')}</th><th>${t('worker')}</th><th>${t('type')}</th><th>${t('mode')}</th><th class="num">${t('amount')}</th><th></th></tr></thead><tbody>
     ${list.map((p) => `<tr class="${p.status === 'reversed' ? 'is-void' : ''}"><td>${p.date}</td><td class="small" style="font-family:var(--mono)">${esc(p.receiptNo)}</td><td>${esc(nameOf(S, p.workerId))}</td>
-      <td>${t(p.type)}${p.status === 'reversed' ? ` <span class="badge bad" title="${esc(p.reversal?.reason)}">${t('reversed')}</span>` : ''}${p.history?.length ? ' <span class="badge warn">edited</span>' : ''}</td><td>${modeBadge(p.mode)}</td><td class="num"><b>${money(p.amountPaise)}</b></td>
-      <td><div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm" data-rcpt="${p.id}" aria-label="${t('receipt')}">${icon('receipt')}</button>${p.status !== 'reversed' ? `<button class="btn sm" data-editp="${p.id}" aria-label="${t('edit')}">${icon('edit')}</button><button class="btn sm danger" data-rev="${p.id}" aria-label="${t('reverse')}">${icon('undo')}</button>` : ''}</div></td></tr>`).join('')}
+      <td>${t(p.type)}${p.status === 'reversed' ? ` <span class="badge bad" title="${esc(p.reversal?.reason)}">${t('reversed')}</span>` : ''}${p.history?.length ? ' <span class="badge warn">edited</span>' : ''}</td><td>${modeBadge(p.mode)}${p.type !== 'adjustment' ? ` ${walletBadge(p)}` : ''}</td><td class="num"><b>${money(p.amountPaise)}</b></td>
+      <td><div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm" data-rcpt="${p.id}" aria-label="${t('receipt')}">${icon('receipt')}</button>${p.status !== 'reversed' ? `<button class="btn sm" data-editp="${p.id}" aria-label="${t('edit')}">${icon('edit')}</button><button class="btn sm danger" data-rev="${p.id}" aria-label="${t('reverse')}" title="${t('reverse')}">${icon('undo')}</button>` : ''}<button class="btn sm icon del" data-delpay="${p.id}" aria-label="${t('deletePayment')}" title="${t('deletePayment')}">${icon('trash')}</button></div></td></tr>`).join('')}
     </tbody></table></div>` : emptyState('No payments in this range')}`;
   bindRowActions(body, ctx);
-  bindCsv(body, 'ph', `payments_${st.from}_${st.to}.csv`, ['Date', 'Receipt', 'Worker ID', 'Worker', 'Type', 'Mode', 'Amount', 'Status', 'Period from', 'Period to', 'Notes', 'Reversal reason', 'Txn ID'],
-    () => list.map((p) => [p.date, p.receiptNo, p.workerCode, p.workerName, p.type, p.mode, fromPaise(p.amountPaise), p.status, p.periodFrom, p.periodTo, p.notes, p.reversal?.reason || '', p.txnId]));
+  bindCsv(body, 'ph', `payments_${st.from}_${st.to}.csv`, ['Date', 'Receipt', 'Worker ID', 'Worker', 'Type', 'Mode', 'Amount', 'Status', 'Period from', 'Period to', 'Notes', 'Reversal reason', 'Txn ID', 'Paid from'],
+    () => list.map((p) => [p.date, p.receiptNo, p.workerCode, p.workerName, p.type, p.mode, fromPaise(p.amountPaise), p.status, p.periodFrom, p.periodTo, p.notes, p.reversal?.reason || '', p.txnId, p.type === 'adjustment' ? '' : p.paidFrom === 'owner' ? 'My pocket' : 'Factory']));
 }
 
 function bindRowActions(body, ctx) {
   const { S } = ctx; const find = (id) => S.data.payments.find((p) => p.id === id);
   body.querySelectorAll('[data-rcpt]').forEach((b) => b.onclick = () => receiptModal(ctx, find(b.dataset.rcpt)));
   body.querySelectorAll('[data-editp]').forEach((b) => b.onclick = () => editPaymentForm(ctx, find(b.dataset.editp)));
+  body.querySelectorAll('[data-delpay]').forEach((b) => b.onclick = async () => {
+    const p = find(b.dataset.delpay);
+    const reason = await confirmDelete(t('deletePayment'), `Delete <b>${esc(p.receiptNo)}</b> — ${money(p.amountPaise)} to ${esc(p.workerName)} (${esc(p.mode)}, ${p.date})?<br><br>Its linked factory expense is deleted too, so totals stay correct. <b>Tip:</b> if the money was really paid and later returned, use <b>${t('reverse')}</b> instead — that keeps a record of both.`);
+    if (reason === null) return;
+    const g = await S.repo.deletePayment(p.id, reason);
+    undoToast(ctx, `${t('deletedMsg')} · ${p.receiptNo}`, g);
+  });
   body.querySelectorAll('[data-rev]').forEach((b) => b.onclick = async () => {
     const p = find(b.dataset.rev);
     const reason = await askReason(`${t('reverse')} ${p.receiptNo}`, `Reverses ${money(p.amountPaise)} to ${p.workerName}. The payment is kept (marked reversed) and its linked factory expense is reversed too. This cannot be undone — record a new payment if needed.`);
@@ -114,6 +121,7 @@ export function paymentForm(ctx, { workerId = '' } = {}) {
       ${field(t('date') + ' *', `<input type="date" name="date" required value="${today()}">`)}
       ${field(t('amount') + ' (₹) *', `<input name="amount" inputmode="decimal" required><button type="button" class="btn sm" id="payFull" style="margin-top:6px">Pay full remaining</button>`)}
       ${field(t('mode') + ' *', `<select name="mode">${C.PAYMENT_MODES.map((m) => opt(m, m)).join('')}</select>`)}
+      ${walletField('paidFrom', defaultWallet(S), 'pay')}
       ${field(t('workPeriod') + ' — ' + t('from'), `<input type="date" name="periodFrom">`)}
       ${field(t('workPeriod') + ' — ' + t('to'), `<input type="date" name="periodTo" value="${today()}">`)}
       ${field(t('notes'), `<textarea name="notes" placeholder="Required for adjustments"></textarea>`, 'full')}
@@ -129,16 +137,16 @@ export function paymentForm(ctx, { workerId = '' } = {}) {
         box.innerHTML = `<div class="kpis" style="margin:0">${kpi(t('totalEarned'), money(s.earned))}${kpi(t('netPaid'), money(s.netPaid))}${kpi(t('remaining'), money(s.remaining), '', s.remaining > 0 ? 'warn' : 'good')}</div>`;
         f._remaining = s.remaining;
       };
-      const typeChange = () => { const adj = f.type.value === 'adjustment'; f.mode.disabled = adj; f.querySelector('#payFull').hidden = f.type.value !== 'payment'; f.amount.placeholder = adj ? 'e.g. 200 or -150' : ''; };
+      const typeChange = () => { const adj = f.type.value === 'adjustment'; f.mode.disabled = adj; f.querySelector('.wallet-field').hidden = adj; f.querySelector('#payFull').hidden = f.type.value !== 'payment'; f.amount.placeholder = adj ? 'e.g. 200 or -150' : ''; };
       f.workerId.addEventListener('change', showSum); f.type.addEventListener('change', typeChange);
       f.querySelector('#payFull').onclick = () => { if (f._remaining > 0) f.amount.value = fromPaise(f._remaining); else toast('Nothing pending for this worker'); };
-      showSum(); typeChange();
+      showSum(); typeChange(); bindWallet(f);
     },
     onSubmit: async (f) => {
       const amountPaise = toPaise(f.amount.value);
       if (!Number.isFinite(amountPaise)) throw new Error('Enter a valid amount');
       if (f.periodFrom.value && f.periodTo.value && f.periodFrom.value > f.periodTo.value) throw new Error('Work period “from” is after “to”');
-      const p = await S.repo.recordPayment({ txnId, workerId: f.workerId.value, type: f.type.value, date: f.date.value, amountPaise, mode: f.mode.value, periodFrom: f.periodFrom.value, periodTo: f.periodTo.value, notes: f.notes.value });
+      const p = await S.repo.recordPayment({ txnId, workerId: f.workerId.value, type: f.type.value, date: f.date.value, amountPaise, mode: f.mode.value, paidFrom: f.paidFrom.value, periodFrom: f.periodFrom.value, periodTo: f.periodTo.value, notes: f.notes.value });
       celebrate(); toast(`${t(p.type)} saved · ${p.receiptNo}`, 'money');
       setTimeout(() => receiptModal(ctx, p), 50);
     },
@@ -152,14 +160,15 @@ function editPaymentForm(ctx, p) {
     body: `<div class="banner warn">Edits are audited and the linked factory expense is updated to match — never duplicated.</div><div class="form">
       ${field(t('date'), `<input type="date" name="date" value="${p.date}">`)}
       ${field(t('amount') + ' (₹)', `<input name="amount" inputmode="decimal" value="${fromPaise(p.amountPaise)}">`)}
-      ${p.type !== 'adjustment' ? field(t('mode'), `<select name="mode">${C.PAYMENT_MODES.map((m) => opt(m, m, p.mode)).join('')}</select>`) : ''}
+      ${p.type !== 'adjustment' ? field(t('mode'), `<select name="mode">${C.PAYMENT_MODES.map((m) => opt(m, m, p.mode)).join('')}</select>`) + walletField('paidFrom', p.paidFrom === 'owner' ? 'owner' : 'factory', 'pay') : ''}
       ${field(t('workPeriod') + ' — ' + t('from'), `<input type="date" name="periodFrom" value="${p.periodFrom || ''}">`)}
       ${field(t('workPeriod') + ' — ' + t('to'), `<input type="date" name="periodTo" value="${p.periodTo || ''}">`)}
       ${field(t('notes'), `<textarea name="notes">${esc(p.notes)}</textarea>`, 'full')}
       ${field(t('reason') + ' *', `<input name="reason" required minlength="3">`, 'full')}</div>`,
+    onOpen: (f) => bindWallet(f),
     onSubmit: async (f) => {
       const amountPaise = toPaise(f.amount.value); if (!Number.isFinite(amountPaise)) throw new Error('Enter a valid amount');
-      await S.repo.editPayment(p.id, { date: f.date.value, amountPaise, mode: f.mode ? f.mode.value : p.mode, periodFrom: f.periodFrom.value, periodTo: f.periodTo.value, notes: f.notes.value }, f.reason.value.trim());
+      await S.repo.editPayment(p.id, { date: f.date.value, amountPaise, mode: f.mode ? f.mode.value : p.mode, paidFrom: f.paidFrom ? f.paidFrom.value : p.paidFrom, periodFrom: f.periodFrom.value, periodTo: f.periodTo.value, notes: f.notes.value }, f.reason.value.trim());
       toast('Payment updated', 'good');
     },
   });

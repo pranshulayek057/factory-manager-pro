@@ -118,19 +118,33 @@ export function expenseStats(expenses, { from, to, category, mode } = {}) {
   };
 }
 
+// ---------- whose money: factory cash/bank vs the owner's own pocket ----------
+/** 'owner' = paid from / received into the owner's own pocket; anything else (incl. old records) = factory cash/bank. */
+export const WALLETS = ['owner', 'factory'];
+export const isOwner = (r) => (r?.paidFrom || r?.into) === 'owner';
+export const activeSale = (s) => !s.deleted && s.status !== 'void';
+export const activeRcpt = (r) => !r.deleted && r.status !== 'void';
+
 // ---------- cashbook & reconciliation ----------
 /**
- * Physical cash: opening balance + cash income + bank withdrawals − deposits − cash factory expenses
+ * Factory money only. Physical cash: opening balance + cash income + bank withdrawals − deposits − cash factory expenses
  * (cash worker payments are already inside factory expenses via their single linked record).
- * Personal expenses are deliberately excluded.
+ * Personal expenses, and anything paid from / received into the owner's own pocket, never touch the factory books.
  */
-export function cashMovements(expenses, cashEntries) {
+export function cashMovements(expenses, cashEntries, saleReceipts = []) {
   const mv = [];
   for (const e of expenses.filter(activeExp)) {
+    if (isOwner(e)) continue;
     mv.push({ date: e.date.slice(0, 10), mode: e.mode, amount: -e.amountPaise, kind: e.linkedPaymentId ? 'worker_payment' : 'expense', ref: e });
+  }
+  for (const r of saleReceipts.filter(activeRcpt)) {
+    if (isOwner(r)) continue;
+    mv.push({ date: r.date, mode: r.mode, amount: r.amountPaise, kind: 'sale', ref: r });
   }
   for (const c of cashEntries.filter((x) => !x.deleted && x.status !== 'void')) {
     if (c.type === 'income') mv.push({ date: c.date, mode: c.mode, amount: c.amountPaise, kind: 'income', ref: c });
+    else if (c.type === 'owner_in') mv.push({ date: c.date, mode: c.mode || 'Cash', amount: c.amountPaise, kind: 'owner_in', ref: c });
+    else if (c.type === 'owner_out') mv.push({ date: c.date, mode: c.mode || 'Cash', amount: -c.amountPaise, kind: 'owner_out', ref: c });
     else if (c.type === 'withdrawal') { // bank → cash
       mv.push({ date: c.date, mode: 'Cash', amount: c.amountPaise, kind: 'withdrawal', ref: c });
       mv.push({ date: c.date, mode: c.fromMode || 'Bank Transfer', amount: -c.amountPaise, kind: 'withdrawal', ref: c });
@@ -142,8 +156,8 @@ export function cashMovements(expenses, cashEntries) {
   return mv;
 }
 
-export function cashbook(expenses, cashEntries, opening, from, to) {
-  const mv = cashMovements(expenses, cashEntries).filter((m) => m.mode === 'Cash');
+export function cashbook(expenses, cashEntries, opening, from, to, saleReceipts = []) {
+  const mv = cashMovements(expenses, cashEntries, saleReceipts).filter((m) => m.mode === 'Cash');
   const startDate = opening?.date || '0000-00-00';
   const openAmt = opening?.amountPaise || 0;
   const counted = cashEntries.filter((c) => !c.deleted && c.status !== 'void' && c.type === 'count');
@@ -153,8 +167,8 @@ export function cashbook(expenses, cashEntries, opening, from, to) {
     if (d < startDate) continue;
     const dayMv = mv.filter((m) => m.date === d);
     const inflow = dayMv.filter((m) => m.amount > 0).reduce((s, m) => s + m.amount, 0);
-    const outflow = -dayMv.filter((m) => m.amount < 0).reduce((s, m) => s + m.amount, 0);
-    const workerCash = -dayMv.filter((m) => m.kind === 'worker_payment').reduce((s, m) => s + m.amount, 0);
+    const outflow = dayMv.filter((m) => m.amount < 0).reduce((s, m) => s - m.amount, 0);
+    const workerCash = dayMv.filter((m) => m.kind === 'worker_payment').reduce((s, m) => s - m.amount, 0);
     const openingBal = balanceBefore(d);
     const expected = openingBal + inflow - outflow;
     const countsToday = counted.filter((c) => c.date === d).sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
@@ -165,8 +179,8 @@ export function cashbook(expenses, cashEntries, opening, from, to) {
   return days;
 }
 
-export function reconciliation(expenses, cashEntries, { from, to } = {}) {
-  const mv = cashMovements(expenses, cashEntries).filter((m) => inRange(m.date, from, to));
+export function reconciliation(expenses, cashEntries, { from, to } = {}, saleReceipts = []) {
+  const mv = cashMovements(expenses, cashEntries, saleReceipts).filter((m) => inRange(m.date, from, to));
   const res = {};
   for (const m of ['Cash', ...DIGITAL_MODES]) res[m] = { inflow: 0, outflow: 0, net: 0, workerPayments: 0, expenses: 0 };
   for (const m of mv) {
@@ -178,4 +192,100 @@ export function reconciliation(expenses, cashEntries, { from, to } = {}) {
   }
   const digital = DIGITAL_MODES.reduce((acc, m) => ({ inflow: acc.inflow + res[m].inflow, outflow: acc.outflow + res[m].outflow, net: acc.net + res[m].net }), { inflow: 0, outflow: 0, net: 0 });
   return { byMode: res, cash: res.Cash, digital };
+}
+
+// ---------- sales, customer dues ----------
+export const customerKey = (name) => String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** One bill: received so far (only receipts dated up to `upTo` if given) and what is still due. */
+export function saleStatus(sale, receipts, { upTo } = {}) {
+  const rs = receipts.filter((r) => r.saleId === sale.id && activeRcpt(r) && (!upTo || r.date <= upTo));
+  const received = rs.reduce((s, r) => s + r.amountPaise, 0);
+  const due = sale.totalPaise - received;
+  return { received, due, receipts: rs.sort(byChrono), status: due <= 0 ? 'paid' : received > 0 ? 'partial' : 'due' };
+}
+
+export function salesStats(sales, receipts, { from, to, customer } = {}) {
+  const list = sales.filter((s) => activeSale(s) && inRange(s.date, from, to) && (!customer || customerKey(s.customerName) === customer));
+  const ids = new Set(list.map((s) => s.id));
+  const billed = list.reduce((s, x) => s + x.totalPaise, 0);
+  let receivedOnBills = 0; let dueOnBills = 0;
+  for (const s of list) { const st = saleStatus(s, receipts); receivedOnBills += st.received; dueOnBills += Math.max(0, st.due); }
+  const rIn = receipts.filter((r) => activeRcpt(r) && inRange(r.date, from, to) && (!customer || ids.has(r.saleId) || customerKey(r.customerName) === customer));
+  const collected = rIn.reduce((s, r) => s + r.amountPaise, 0);
+  const items = {};
+  for (const s of list) for (const it of s.items || []) {
+    const k = it.name; const e = (items[k] ||= { key: k, qtyMilli: 0, total: 0, units: new Set() });
+    e.qtyMilli += toMilli(it.qty); e.total += it.totalPaise; e.units.add(it.unit);
+  }
+  const byItem = Object.values(items).map((e) => ({ key: e.key, qty: e.qtyMilli / 1000, total: e.total, unit: [...e.units].join('/') })).sort((a, b) => b.total - a.total);
+  const byDay = Object.entries(groupBy(list, (s) => s.date)).map(([k, arr]) => ({ key: k, total: arr.reduce((s, x) => s + x.totalPaise, 0), count: arr.length })).sort((a, b) => a.key.localeCompare(b.key));
+  const recvByDay = Object.entries(groupBy(rIn, (r) => r.date)).map(([k, arr]) => ({ key: k, total: arr.reduce((s, x) => s + x.amountPaise, 0) }));
+  const intoOwner = rIn.filter(isOwner).reduce((s, r) => s + r.amountPaise, 0);
+  return { list, count: list.length, billed, receivedOnBills, dueOnBills, collected, intoOwner, intoFactory: collected - intoOwner, byItem, byDay, recvByDay };
+}
+
+/** Every customer with what they bought, paid and still owe (all time). */
+export function customerDues(sales, receipts) {
+  const map = {};
+  for (const s of sales.filter(activeSale)) {
+    const k = customerKey(s.customerName);
+    const st = saleStatus(s, receipts);
+    const c = (map[k] ||= { key: k, name: s.customerName, phone: '', bills: 0, billed: 0, received: 0, due: 0, lastDate: '', dueBills: [] });
+    c.bills++; c.billed += s.totalPaise; c.received += st.received; c.due += st.due;
+    if (s.date >= c.lastDate) { c.lastDate = s.date; c.name = s.customerName; if (s.customerPhone) c.phone = s.customerPhone; }
+    if (!c.phone && s.customerPhone) c.phone = s.customerPhone;
+    if (st.due > 0) c.dueBills.push({ sale: s, due: st.due });
+  }
+  const rows = Object.values(map).sort((a, b) => b.due - a.due || b.lastDate.localeCompare(a.lastDate));
+  for (const r of rows) r.dueBills.sort((a, b) => byChrono(a.sale, b.sale));
+  return { rows, totalDue: rows.reduce((s, r) => s + Math.max(0, r.due), 0) };
+}
+
+// ---------- "My Money": every rupee in and out, and whose pocket it touched ----------
+/**
+ * Combined ledger for a period. Each row: { date, dir: 'in'|'out'|'move', amount, wallet: 'owner'|'factory', kind, title, sub, cat }.
+ * Worker payments appear once (via their linked expense). Owner ⇄ factory transfers are moves, not income or expense.
+ */
+export function moneyLedger(d, { from, to } = {}) {
+  const rows = [];
+  const inR = (date) => inRange(String(date).slice(0, 10), from, to);
+  for (const r of (d.sale_receipts || []).filter((x) => activeRcpt(x) && inR(x.date))) {
+    rows.push({ date: r.date, at: r.createdAt, dir: 'in', amount: r.amountPaise, wallet: isOwner(r) ? 'owner' : 'factory', kind: 'sale', title: r.customerName || 'Customer', sub: `${r.billNo || ''} · ${r.mode}`, cat: 'Sales', mode: r.mode, id: r.id });
+  }
+  for (const c of (d.cashbook || []).filter((x) => !x.deleted && x.status !== 'void' && inR(x.date))) {
+    if (c.type === 'income') rows.push({ date: c.date, at: c.createdAt, dir: 'in', amount: c.amountPaise, wallet: 'factory', kind: 'income', title: c.source || 'Other income', sub: c.mode, cat: 'Other income', mode: c.mode, id: c.id });
+    if (c.type === 'owner_in') rows.push({ date: c.date, at: c.createdAt, dir: 'move', amount: c.amountPaise, wallet: 'owner', to: 'factory', kind: 'owner_in', title: 'Put into factory', sub: c.mode || 'Cash', cat: 'Transfer', mode: c.mode, id: c.id });
+    if (c.type === 'owner_out') rows.push({ date: c.date, at: c.createdAt, dir: 'move', amount: c.amountPaise, wallet: 'factory', to: 'owner', kind: 'owner_out', title: 'Taken from factory', sub: c.mode || 'Cash', cat: 'Transfer', mode: c.mode, id: c.id });
+  }
+  for (const e of (d.expenses_factory || []).filter((x) => activeExp(x) && inR(x.date))) {
+    rows.push({ date: e.date.slice(0, 10), at: e.createdAt, dir: 'out', amount: e.amountPaise, wallet: isOwner(e) ? 'owner' : 'factory', kind: e.linkedPaymentId ? 'worker' : 'factory', title: e.linkedPaymentId ? (e.workerName || 'Worker') : e.category, sub: `${e.linkedPaymentId ? 'Worker payment' : (e.vendor || 'Factory expense')} · ${e.mode}`, cat: e.category, mode: e.mode, id: e.id });
+  }
+  for (const e of (d.expenses_personal || []).filter((x) => activeExp(x) && inR(x.date))) {
+    rows.push({ date: e.date.slice(0, 10), at: e.createdAt || e.date, dir: 'out', amount: e.amountPaise, wallet: 'owner', kind: 'personal', title: e.category, sub: `Personal · ${e.merchant ? e.merchant + ' · ' : ''}${e.mode}`, cat: `Personal: ${e.category}`, mode: e.mode, id: e.id });
+  }
+  rows.sort((a, b) => b.date.localeCompare(a.date) || (b.at || '').localeCompare(a.at || ''));
+  const sum = (fn) => rows.filter(fn).reduce((s, r) => s + r.amount, 0);
+  const t = {
+    moneyIn: sum((r) => r.dir === 'in'),
+    moneyOut: sum((r) => r.dir === 'out'),
+    factoryOut: sum((r) => r.dir === 'out' && r.kind !== 'personal'),
+    personalOut: sum((r) => r.kind === 'personal'),
+    inOwner: sum((r) => r.dir === 'in' && r.wallet === 'owner'),
+    inFactory: sum((r) => r.dir === 'in' && r.wallet === 'factory'),
+    outOwner: sum((r) => r.dir === 'out' && r.wallet === 'owner'),
+    outOwnerFactory: sum((r) => r.dir === 'out' && r.wallet === 'owner' && r.kind !== 'personal'),
+    outFactory: sum((r) => r.dir === 'out' && r.wallet === 'factory'),
+    putIn: sum((r) => r.kind === 'owner_in'),
+    takenOut: sum((r) => r.kind === 'owner_out'),
+  };
+  t.net = t.moneyIn - t.moneyOut;
+  t.pocketNet = t.inOwner - t.outOwner - t.putIn + t.takenOut;           // change in the owner's own pocket
+  t.ownMoneyIntoFactory = t.outOwnerFactory + t.putIn - t.takenOut;         // own money that went into the business
+  const pocketByCat = Object.entries(groupBy(rows.filter((r) => r.dir === 'out' && r.wallet === 'owner'), (r) => r.cat))
+    .map(([k, arr]) => ({ key: k, total: arr.reduce((s, r) => s + r.amount, 0), count: arr.length })).sort((a, b) => b.total - a.total);
+  const byDay = Object.entries(groupBy(rows.filter((r) => r.dir !== 'move'), (r) => r.date)).map(([k, arr]) => ({
+    key: k, in: arr.filter((r) => r.dir === 'in').reduce((s, r) => s + r.amount, 0), out: arr.filter((r) => r.dir === 'out').reduce((s, r) => s + r.amount, 0),
+  })).sort((a, b) => a.key.localeCompare(b.key));
+  return { rows, totals: t, pocketByCat, byDay };
 }

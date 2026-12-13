@@ -3,7 +3,7 @@ import { toPaise, fromPaise, fmtQty } from './money.js';
 import { esc } from './util.js';
 import { t } from './i18n.js';
 import { modal, toast, opt, field, icon, emptyState, chart, palette, askReason, download, ensureJsPdf } from './dom.js';
-import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvButton, bindCsv, kpi, today, tablePdf } from './common.js';
+import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvButton, bindCsv, kpi, today, tablePdf, confirmDelete, undoToast } from './common.js';
 
 export function render(v, ctx) {
   const { S } = ctx;
@@ -16,7 +16,7 @@ export function render(v, ctx) {
 
 function cashbook(body, ctx, st, tools) {
   const { S } = ctx; const op = S.settings.openingCash || {};
-  tools.innerHTML = `<button class="btn sm" id="setOpen">${t('opening')}</button><button class="btn sm" data-ce="income">${icon('plus')} ${t('income')}</button><button class="btn sm" data-ce="withdrawal">${t('withdrawal')}</button><button class="btn sm" data-ce="deposit">${t('deposit')}</button><button class="btn sm primary" data-ce="count">${t('count')}</button>`;
+  tools.innerHTML = `<button class="btn sm" id="setOpen">${t('opening')}</button><button class="btn sm" data-ce="income">${icon('plus')} ${t('income')}</button><button class="btn sm" data-ce="withdrawal">${t('withdrawal')}</button><button class="btn sm" data-ce="deposit">${t('deposit')}</button><button class="btn sm" data-ce="owner_in">👛→🏭 ${t('putIntoFactory')}</button><button class="btn sm" data-ce="owner_out">🏭→👛 ${t('takeFromFactory')}</button><button class="btn sm primary" data-ce="count">${t('count')}</button>`;
   tools.querySelector('#setOpen').onclick = () => openingForm(ctx);
   tools.querySelectorAll('[data-ce]').forEach((b) => b.onclick = () => cashEntryForm(ctx, b.dataset.ce));
   if (!op.date) {
@@ -24,10 +24,10 @@ function cashbook(body, ctx, st, tools) {
     body.querySelector('#setOpen2').onclick = () => openingForm(ctx); return;
   }
   const upto = st.to > today() ? today() : st.to;
-  const days = C.cashbook(S.data.expenses_factory, S.data.cashbook, op, st.from, upto);
+  const days = C.cashbook(S.data.expenses_factory, S.data.cashbook, op, st.from, upto, S.data.sale_receipts);
   const last = days.at(-1);
   const entries = S.data.cashbook.filter((c) => c.date >= st.from && c.date <= st.to).sort((a, b) => b.date.localeCompare(a.date));
-  body.innerHTML = `<p class="hint">Physical cash only. Opening ${money(op.amountPaise)} on ${op.date}. Cash worker payments come from their single linked expense; UPI/card/bank never touch this book; personal expenses are excluded.</p>
+  body.innerHTML = `<p class="hint">Physical cash only. Opening ${money(op.amountPaise)} on ${op.date}. Cash sales received into the factory and cash worker payments are included; UPI/card/bank never touch this book. Anything paid from or kept in <b>👛 your own pocket</b> and personal expenses are not in the factory cash box — see <a href="#/mymoney">${t('myMoney')}</a>.</p>
     ${days.length ? `<div class="kpis">${kpi(t('opening'), money(days[0].opening), days[0].date)}${kpi('Cash in', money(days.reduce((s, d) => s + d.inflow, 0)), '', 'good')}${kpi('Cash out', money(days.reduce((s, d) => s + d.outflow, 0)), `worker: ${money(days.reduce((s, d) => s + d.workerCash, 0))}`, 'bad')}${kpi(t('expected'), money(last.expected), last.date, 'accent')}</div>
     <div class="btn-row" style="margin-bottom:10px"><div class="spacer"></div>${csvButton('cb')}<button class="btn sm" id="cbPdf">${icon('print')} PDF</button></div>
     <div class="table-wrap"><table><thead><tr><th>${t('date')}</th><th class="num">${t('opening')}</th><th class="num">In</th><th class="num">Worker cash</th><th class="num">Other cash exp.</th><th class="num">${t('expected')}</th><th class="num">${t('physical')}</th><th class="num">${t('variance')}</th></tr></thead><tbody>
@@ -35,8 +35,13 @@ function cashbook(body, ctx, st, tools) {
       <td class="num">${d.physical === null ? '<span class="muted">—</span>' : money(d.physical)}</td><td class="num">${d.variance === null ? '' : `<span class="badge ${d.variance === 0 ? 'good' : 'bad'}">${money(d.variance)}</span>`}</td></tr>`).join('')}
     </tbody></table></div>` : emptyState('Range is before the opening date')}
     <h3 style="margin-top:18px">Cashbook entries</h3>
-    ${entries.length ? `<div class="table-wrap"><table><thead><tr><th>${t('date')}</th><th>${t('type')}</th><th>${t('mode')}</th><th>${t('notes')}</th><th class="num">${t('amount')}</th><th></th></tr></thead><tbody>${entries.map((c) => `<tr class="${c.status === 'void' ? 'is-void' : ''}"><td>${c.date}</td><td>${t(c.type)}</td><td>${esc(c.type === 'withdrawal' ? `${c.fromMode} → Cash` : c.type === 'deposit' ? `Cash → ${c.toMode}` : c.mode)}</td><td class="small">${esc(c.source)} ${esc(c.notes)}</td><td class="num">${money(c.amountPaise)}</td><td>${c.status !== 'void' ? `<button class="btn sm danger" data-void="${c.id}" aria-label="Void">${icon('x')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : emptyState('No cash entries in this range')}`;
-  body.querySelectorAll('[data-void]').forEach((b) => b.onclick = async () => { const r = await askReason('Void cash entry'); if (!r) return; try { await S.repo.voidCashEntry(b.dataset.void, r); toast('Voided', 'good'); } catch (e) { toast(e.message, 'bad'); } });
+    ${entries.length ? `<div class="table-wrap"><table><thead><tr><th>${t('date')}</th><th>${t('type')}</th><th>${t('mode')}</th><th>${t('notes')}</th><th class="num">${t('amount')}</th><th></th></tr></thead><tbody>${entries.map((c) => `<tr class="${c.status === 'void' ? 'is-void' : ''}"><td>${c.date}</td><td>${t(c.type)}</td><td>${esc(c.type === 'withdrawal' ? `${c.fromMode} → Cash` : c.type === 'deposit' ? `Cash → ${c.toMode}` : c.mode || 'Cash')}</td><td class="small">${esc(c.source)} ${esc(c.notes)}</td><td class="num">${money(c.amountPaise)}</td><td>${c.status !== 'void' ? `<button class="btn sm icon del" data-delc="${c.id}" aria-label="${t('delete')}" title="${t('delete')}">${icon('trash')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : emptyState('No cash entries in this range')}`;
+  body.querySelectorAll('[data-delc]').forEach((b) => b.onclick = async () => {
+    const c = entries.find((x) => x.id === b.dataset.delc);
+    const reason = await confirmDelete(t('delete'), `Delete this cashbook entry — <b>${esc(t(c.type))}</b> ${money(c.amountPaise)} on ${c.date}?`);
+    if (reason === null) return;
+    try { const g = await S.repo.deleteCashEntry(c.id, reason); undoToast(ctx, `${t('deletedMsg')} · ${money(c.amountPaise)}`, g); } catch (e) { toast(e.message, 'bad'); }
+  });
   const header = ['Date', 'Opening', 'Cash in', 'Worker cash', 'Other cash exp', 'Expected closing', 'Physical', 'Variance'];
   const rows = () => days.map((d) => [d.date, fromPaise(d.opening), fromPaise(d.inflow), fromPaise(d.workerCash), fromPaise(d.otherCashExp), fromPaise(d.expected), d.physical === null ? '' : fromPaise(d.physical), d.variance === null ? '' : fromPaise(d.variance)]);
   bindCsv(body, 'cb', `cashbook_${st.from}_${st.to}.csv`, header, rows);
@@ -45,7 +50,7 @@ function cashbook(body, ctx, st, tools) {
 
 function recon(body, ctx, st, tools) {
   const { S } = ctx; tools.innerHTML = csvButton('rc');
-  const r = C.reconciliation(S.data.expenses_factory, S.data.cashbook, { from: st.from, to: st.to });
+  const r = C.reconciliation(S.data.expenses_factory, S.data.cashbook, { from: st.from, to: st.to }, S.data.sale_receipts);
   const modes = Object.entries(r.byMode);
   body.innerHTML = `<p class="hint">Physical <b>Cash</b> is reconciled against your counted cash box; <b>UPI / Card / Bank</b> movements should be matched against your bank and UPI statements. Withdrawals and deposits move money between the two sides.</p>
     <div class="grid two">
@@ -65,16 +70,23 @@ function fin(body, ctx, st, tools) {
   const exp = C.expenseStats(S.data.expenses_factory, { from: st.from, to: st.to });
   const pers = C.expenseStats(S.data.expenses_personal, { from: st.from, to: st.to });
   const pp = C.pendingPayables(S.data.workers, S.data.production, S.data.payments);
+  const ss = C.salesStats(S.data.sales || [], S.data.sale_receipts || [], { from: st.from, to: st.to });
+  const dues = C.customerDues(S.data.sales || [], S.data.sale_receipts || []);
+  const pocketExp = C.expenseStats(S.data.expenses_factory.filter(C.isOwner), { from: st.from, to: st.to }).total;
   const income = S.data.cashbook.filter((c) => c.type === 'income' && c.status !== 'void' && !c.deleted && c.date >= st.from && c.date <= st.to).reduce((s, c) => s + c.amountPaise, 0);
   const labour = exp.byCategory.find((c) => c.key === C.LABOUR_CATEGORY)?.total || 0;
+  const profit = ss.billed + income - exp.total;
+  const cashResult = ss.collected + income - exp.total;
   const lines = [
-    ['Recorded income (cashbook)', income], [`${t('cashBasis')}`, -exp.total], ['  of which worker payments & advances', -labour], ['  of which other factory expenses', -(exp.total - labour)],
-    ['Net cash result (income − expenses)', income - exp.total], ['', null],
+    [`${t('salesBilled')} (${ss.count} bills)`, ss.billed], [`${t('collected')} from customers`, ss.collected], ['Other income (cashbook)', income],
+    [`${t('cashBasis')}`, -exp.total], ['  of which worker payments & advances', -labour], ['  of which other factory expenses', -(exp.total - labour)], [`  of which paid from 👛 my pocket`, -pocketExp],
+    [t('profit') + ' (sales billed + other income − expenses)', profit], ['Cash result (money received − expenses)', cashResult], ['', null],
+    [`${t('toReceive')} — as of today`, dues.totalDue],
     [t('prodValue') + ' (accrual memo)', prod.totalPaise], [`${t('liabilities')} — as of today`, pp.payable], [`${t('receivable')} — as of today`, pp.receivable], ['', null],
     ['Personal expenses (separate book — not in factory figures)', pers.total],
   ];
-  body.innerHTML = `<div class="banner">Accounting basis: factory expenses are <b>cash basis</b> (counted when paid). Unpaid worker earnings appear only as a <b>liability</b>, so nothing is counted twice.</div>
-    <div class="kpis">${kpi('Income', money(income), '', 'good')}${kpi(t('cashBasis'), money(exp.total), '', 'bad')}${kpi('Net cash result', money(income - exp.total), '', income - exp.total >= 0 ? 'good' : 'bad')}${kpi(t('liabilities'), money(pp.payable), '', 'warn')}${kpi(t('prodQty'), fmtQty(prod.totalQty))}</div>
+  body.innerHTML = `<div class="banner">Accounting basis: factory expenses are <b>cash basis</b> (counted when paid). Unpaid worker earnings appear only as a <b>liability</b>, so nothing is counted twice. <b>Profit</b> counts a sale when it is billed (even if the customer still owes you) and every factory expense — including those paid from 👛 your own pocket.</div>
+    <div class="kpis">${kpi(t('salesBilled'), money(ss.billed), `${t('collected')}: ${money(ss.collected)}`, 'good', 'bag')}${kpi(t('cashBasis'), money(exp.total), `👛 ${money(pocketExp)}`, 'bad')}${kpi(t('profit'), money(profit), '', profit >= 0 ? 'good' : 'bad', 'trend')}${kpi(t('toReceive'), money(dues.totalDue), '', dues.totalDue ? 'warn' : '', 'clock')}${kpi(t('liabilities'), money(pp.payable), '', 'warn')}${kpi(t('prodQty'), fmtQty(prod.totalQty))}</div>
     <div class="table-wrap"><table><tbody>${lines.map(([k, v]) => k ? `<tr><td>${esc(k)}</td><td class="num"><b>${money(v)}</b></td></tr>` : '<tr><td colspan="2" style="background:var(--surface-2);padding:4px"></td></tr>').join('')}</tbody></table></div>
     <h3 style="margin-top:16px">Expenses by category</h3><div class="table-wrap"><table><tbody>${exp.byCategory.map((c) => `<tr><td>${esc(c.key)}</td><td class="num">${money(c.total)}</td></tr>`).join('') || `<tr><td class="muted">${t('empty')}</td></tr>`}</tbody></table></div>`;
   const rows = () => [...lines.filter(([k]) => k).map(([k, v]) => [k, fromPaise(v)]), ['', ''], ...exp.byCategory.map((c) => [`Expense: ${c.key}`, fromPaise(c.total)])];
@@ -94,9 +106,10 @@ function openingForm(ctx) {
   modal({ title: t('opening'), body: `<p class="hint">The cash physically in your cash box at the start of a date. All later cash movements are added from this point.</p><div class="form">${field(t('date'), `<input type="date" name="date" value="${op.date || today()}" required>`)}${field(t('amount') + ' (₹)', `<input name="amount" inputmode="decimal" value="${op.date ? fromPaise(op.amountPaise) : ''}" required>`)}</div>`,
     onSubmit: async (f) => { const a = toPaise(f.amount.value); if (!Number.isFinite(a)) throw new Error('Enter a valid amount'); await S.repo.setOpeningCash(f.date.value, a); toast('Opening balance saved', 'good'); } });
 }
-function cashEntryForm(ctx, type) {
+export function cashEntryForm(ctx, type) {
   const { S } = ctx; const digital = C.DIGITAL_MODES;
   modal({ title: t(type), body: `<div class="form">${field(t('date'), `<input type="date" name="date" value="${today()}" required>`)}${field(t('amount') + ' (₹)', `<input name="amount" inputmode="decimal" required>`)}
+      ${type === 'owner_in' || type === 'owner_out' ? field(t('mode'), `<select name="mode">${C.PAYMENT_MODES.map((m) => opt(m, m, 'Cash')).join('')}</select>`) + `<p class="hint full">${type === 'owner_in' ? 'Money you took out of your own pocket and put into the factory cash box / bank. It is not income — just a move.' : 'Money you took out of the factory cash box / bank for yourself. It is not an expense — just a move.'}</p>` : ''}
       ${type === 'income' ? field(t('mode'), `<select name="mode">${C.PAYMENT_MODES.map((m) => opt(m, m)).join('')}</select>`) + field('Source', '<input name="source" placeholder="e.g. job-work payment from party">') : ''}
       ${type === 'withdrawal' ? field('From', `<select name="fromMode">${digital.map((m) => opt(m, m, 'Bank Transfer')).join('')}</select>`) : ''}
       ${type === 'deposit' ? field('To', `<select name="toMode">${digital.map((m) => opt(m, m, 'Bank Transfer')).join('')}</select>`) : ''}

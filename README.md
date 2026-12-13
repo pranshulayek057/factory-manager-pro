@@ -1,12 +1,43 @@
-# Factory Manager Pro 2.2
+# Factory Manager Pro 2.4
 
-A colourful, offline app for garment factory owners. It covers workers, attendance, piece-rate production, worker payments with receipts, factory and personal expenses, and a cashbook. It works on Android, iPhone and Windows/Mac, in English or हिन्दी.
+A colourful, offline app for garment factory owners. It covers workers, attendance, piece-rate production, worker payments with receipts, **sales bills with customer dues**, factory and personal expenses, **My Money** (what came from your own pocket) and a cashbook. It works on Android, iPhone and Windows/Mac, in English or हिन्दी.
 
 **No login.** All data is saved on the device. **₹0 cost**, and it works with no internet once opened.
 
 ![PC dashboard](./pc-dashboard.png)
 
-## What's new in 2.2
+## What's new in 2.4
+- **🛍️ Sales:** a new page (and a **+ New sale** button on Home and in the ➕ menu).
+  - Write a bill: customer / party name, mobile, any number of items (item, quantity, unit, rate), discount and notes. Totals add up as you type.
+  - Enter **money received now** (or tap *Full amount* / *Nothing now*). The rest is shown as **Due**.
+  - Every bill gets a number (BILL-0001, BILL-0002 …) and a status: **Paid**, **Part paid** or **Not paid**.
+  - **Receive payment later** on one bill, or from the **Customers** tab for a customer (it clears their oldest bill first). It can never take more than what is due.
+  - **Bill as PDF or image, WhatsApp, Share.** Customers tab has a 💬 **Remind** button that sends the customer a WhatsApp message listing their due bills.
+  - Edit or delete a bill (its payments go with it; **Undo** and the Recycle bin work as usual).
+  - Item names are a list you can edit (Settings → Customise lists → *Sale items*), and the app remembers the last rate for each item.
+- **👛 Paid from: My pocket / 🏭 Factory cash-bank** on every worker payment, factory expense, the home expense tracker, and **Money went into** on every sale payment.
+  - "My pocket" money is still a factory expense (so profit is right) but does **not** change the factory cash box in the cashbook.
+  - Settings → 👛 My Money sets the usual choice (starts on *My pocket*).
+- **👛 My Money page:** every rupee in and out in one list — sales money, worker payments, factory bills, personal spending — grouped by day with 👛 / 🏭 tags.
+  - Top card: **came into my pocket**, **went out of my pocket**, the change, and **my own money put into the factory**.
+  - Tabs: Everything / Money in / Money out; filter by My pocket or Factory; "Where my pocket money went" chart; CSV and PDF.
+  - Buttons to record **I put money into factory** and **I took money from factory**.
+- **Reports:** Financial summary now shows Sales billed, Money collected, **Profit (sales − expenses)**, and what customers still owe you. The cashbook includes cash sales put into the factory.
+- **Home:** Sales today, Customers owe you, a New sale tile, and sales in Recent activity. The bottom bar is now Home · Attendance · ➕ · Sales · My Money (Production and Payments are in ➕ and ☰).
+- **Fix:** search boxes (Workers, Payments) no longer lose the cursor after each letter.
+
+![Sale bill](./pc-sale-bill.png)
+![My Money on a phone](./phone-my-money.png)
+
+## What came in 2.3
+- **Delete buttons** 🗑️ on workers, production entries, payments, factory expenses, cashbook entries and personal expenses.
+  - Each delete asks first, with an optional reason.
+  - Deleting a payment also removes its linked factory expense, so totals stay correct.
+  - Deleting a worker with history lets you choose **Mark inactive** (recommended) or **Delete with all records**.
+- **Undo:** after any delete, tap **↩ Undo** in the message at the bottom.
+- **Recycle bin:** Settings → ♻️ Recycle bin lists everything deleted, with **Restore** and **Delete forever** buttons plus **Empty bin**.
+
+## What came in 2.2
 - **Auto-update with notification:** after you upload new files, every open or installed copy notices within minutes, updates itself and shows **"Updated to the latest version ✨"**.
   - If you're typing at that moment, it waits and shows a **Reload app** button instead.
   - Settings → About also has **Check for updates** and **Reload app**.
@@ -53,6 +84,7 @@ Everything is in **one flat folder (no subfolders)**:
 | Production | Production → Add production (rate fills in automatically) |
 | Pay a worker → receipt | Payments → Payment → PDF / PNG / Print / WhatsApp / Share |
 | Change categories, departments, units, statuses | Settings → **Customise lists** → ✎ edit / 🗑 delete / + Add new — or **+ New** next to any category picker |
+| Delete something / bring it back | 🗑️ button on the row → Undo right away, or Settings → ♻️ Recycle bin → Restore |
 | Lock the app with a PIN | Settings → **Security & PIN lock** (🔒 button in the top bar locks instantly) |
 | Get the newest version | Automatic. Or Settings → About → **Check for updates** / **Reload app** |
 | Colour theme, dark mode, language, sound, vibration | Settings → Appearance |
@@ -66,7 +98,7 @@ Everything is in **one flat folder (no subfolders)**:
 - Never clear browser "site data" for github.io — that deletes the app's data.
 
 ## 4. Tests
-25 logic tests and 40 browser checks, all passing, including a real "publish a new version while the app is open" update test (see `QA_REPORT.md`). Known limitations are in `KNOWN_LIMITATIONS.md`.
+26 logic tests and 44 browser checks, all passing, including a real "publish a new version while the app is open" update test (see `QA_REPORT.md`). Known limitations are in `KNOWN_LIMITATIONS.md`.
 
 ## Licences
 App: MIT. Bundled: Chart.js and jsPDF (MIT); Inter, Plus Jakarta Sans and Noto Sans Devanagari fonts (SIL OFL, see `LICENSE-*`).

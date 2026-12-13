@@ -4,7 +4,7 @@ import { esc, localDateTime, weekStart, groupBy } from './util.js';
 import { t } from './i18n.js';
 import { modal, toast, opt, field, icon, emptyState, chart, palette, compressImage, confirmBox } from './dom.js';
 import { itemForm } from './lists.js';
-import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvButton, bindCsv, kpi, modeBadge } from './common.js';
+import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvButton, bindCsv, kpi, modeBadge, confirmDelete, undoToast } from './common.js';
 
 export function render(v, ctx) {
   const { S } = ctx;
@@ -27,10 +27,15 @@ export function render(v, ctx) {
   if (st.tab === 'list') {
     inner.innerHTML = `<div class="btn-row" style="margin-bottom:10px"><div class="spacer"></div>${csvButton('pe')}</div>${list.length ? `<div class="table-wrap"><table><thead><tr><th>${t('date')}</th><th>${t('category')}</th><th>${t('merchant')}</th><th>${t('mode')}</th><th class="num">${t('amount')}</th><th></th></tr></thead><tbody>
       ${list.map((e) => `<tr><td>${esc(e.date.replace('T', ' '))}</td><td>${esc(e.category)}<div class="small muted">${esc(e.subcategory)}</div></td><td>${esc(e.merchant)}<div class="small muted">${(e.tags || []).map((x) => `#${esc(x)}`).join(' ')} ${esc(e.notes)}</div></td><td>${modeBadge(e.mode)}</td><td class="num"><b>${money(e.amountPaise)}</b></td>
-        <td><div class="btn-row" style="flex-wrap:nowrap">${e.hasPhoto ? `<button class="btn sm" data-photo="${e.id}" aria-label="${t('billPhoto')}">${icon('camera')}</button>` : ''}<button class="btn sm" data-edit="${e.id}" aria-label="${t('edit')}">${icon('edit')}</button><button class="btn sm danger" data-del="${e.id}" aria-label="${t('delete')}">${icon('x')}</button></div></td></tr>`).join('')}
+        <td><div class="btn-row" style="flex-wrap:nowrap">${e.hasPhoto ? `<button class="btn sm" data-photo="${e.id}" aria-label="${t('billPhoto')}">${icon('camera')}</button>` : ''}<button class="btn sm" data-edit="${e.id}" aria-label="${t('edit')}">${icon('edit')}</button><button class="btn sm icon del" data-del="${e.id}" aria-label="${t('delete')}" title="${t('delete')}">${icon('trash')}</button></div></td></tr>`).join('')}
       </tbody></table></div>` : emptyState('No personal expenses in this range')}`;
     inner.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => personalForm(ctx, list.find((e) => e.id === b.dataset.edit)));
-    inner.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => { if (await confirmBox(t('delete'), 'Delete this personal expense? (It is soft-deleted and stays in backups.)', t('delete'))) { await S.repo.deletePersonalExpense(b.dataset.del); toast('Deleted'); } });
+    inner.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
+      const e = list.find((x) => x.id === b.dataset.del);
+      const reason = await confirmDelete(t('delete'), `Delete <b>${esc(e.category)}</b> — ${money(e.amountPaise)} (${esc(e.date.replace('T', ' '))})?`, { reason: false });
+      if (reason === null) return;
+      const g = await S.repo.deletePersonalExpense(e.id); undoToast(ctx, `${t('deletedMsg')} · ${money(e.amountPaise)}`, g);
+    });
     inner.querySelectorAll('[data-photo]').forEach((b) => b.onclick = async () => {
       const data = await S.repo.store.getBlob(S.ns, `bill_${b.dataset.photo}`);
       modal({ title: t('billPhoto'), body: data ? `<img src="${data}" alt="Bill" style="width:100%;border-radius:8px">` : '<p class="muted">The photo is stored only on the device where it was captured (and in that device’s JSON backups).</p>' });

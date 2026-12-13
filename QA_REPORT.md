@@ -1,8 +1,11 @@
-# QA Test Report — Factory Manager Pro v2.2.0 (no login, on-device)
+# QA Test Report — Factory Manager Pro v2.4.0 (no login, on-device)
 
 Run on 13 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrome via Playwright. Two suites:
-- `tests/core.test.mjs` (Node, real IndexedDB behaviour via `fake-indexeddb`): 25/25 passed.
-- `tests/e2e_qa.py` (Chrome against the real app over HTTP, with service worker): 40/40 checks passed, two full runs in a row.
+- `tests/core.test.mjs` (Node, real IndexedDB behaviour via `fake-indexeddb`): 32/32 passed.
+- `tests/e2e_qa.py` (Chrome against the real app over HTTP, with service worker): 44/44 checks passed.
+- `tests/e2e_v24.py` (Chrome; sales, My pocket, My Money flows on desktop and a 390 px phone): 21/21 checks passed.
+
+**v2.4 defects found and fixed:** typing in a search box (Workers, Payments) lost the cursor after every letter because the page redrew; a negative zero showed in the cashbook outflow when every payment came from the owner's pocket; bill numbers wrapped onto three lines in the sales table.
 
 **v2.2 defects found and fixed:** the “Check for updates” button lost its reference to itself after the check (it couldn't re-enable); file-picker text had low contrast in dark mode; the sidebar scrolled on 870 px-tall screens.
 
@@ -64,10 +67,19 @@ Run on 13 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrom
 | 36 | PIN lock | Browser | Set PIN → must confirm saving the recovery code → Lock now hides the app (rest of page inert) → wrong PIN refused → keypad or keyboard unlocks → still locked after reload → “Forgot?” + recovery code sets a new PIN → auto-lock on leaving the app → turn off with current PIN | PASS |
 | 37 | Password-protected backup | Browser | Encrypted file contains no readable names; wrong password refused; right password restores | PASS |
 | 38 | Auto-update | Browser: a copy of the site is served, the app is opened, then a new version is published | Detected → installed → app reloads itself → “Updated to the latest version · v2.2.0 ✨”; old cache removed. While a form is being typed in, it doesn't reload: a “New version ready · Reload app” bar appears instead | PASS |
+| 39 | Delete, Undo, Recycle bin | Node + browser | Production entry deleted (earnings drop) → Undo restores; payment delete removes the payment and its linked expense together; worker with records defaults to “Mark inactive”, or deletes with all records (attendance, production, payments, linked expenses) in one step; recycle bin lists items, Restore brings a worker back with every record, Delete forever removes for good; linked expenses can only be deleted through their payment; every delete/restore is in the audit log | PASS |
+| 40 | Paid from my pocket | Node + browser | Pocket-paid worker payment and expense count in factory expenses and the worker balance but not in the factory cashbook; editing a payment to “My pocket” moves its linked expense too; old records count as factory money; form defaults to the Settings choice | PASS |
+| 41 | Sales bills | Node + browser | Multi-item bill with decimal quantity and dozens, discount, money received now; live totals; BILL-0001 numbering; blank rows ignored; empty bill, zero quantity, discount above total and received above total refused; a double tap with the same form saves one bill | PASS |
+| 42 | Customer dues | Node + browser | Pay later per bill or per customer (oldest bill first); can't receive more than due; edit can't drop a bill below what was received; customer names match regardless of case/spaces; Customers tab totals | PASS |
+| 43 | Sales in the cashbook | Node | Cash sales put into the factory raise expected cash; money kept in the owner's pocket doesn't; UPI sales appear under UPI in reconciliation | PASS |
+| 44 | My Money | Node + browser | Money in/out, net, came into / went out of my pocket, own money put into the factory, owner ⇄ factory moves, worker payments counted once, “where my pocket money went”; tabs and filters; CSV/PDF; no sideways scroll on a 390 px phone | PASS |
+| 45 | Bill delete, Undo, bill files | Node + browser | Deleting a bill removes its payments too; Undo restores both; a lone payment can't be restored without its bill; Sale items list rename updates past bills; backups include sales; bill PDF and PNG download | PASS |
 
 ## 10-minute check on your own devices
 1. Open the site on your **PC** → click **Install app** → the app opens in its own window → the Install button is gone.
 2. On your **Android phone** in Chrome → **Install app** → open it from the home screen.
 3. Turn on **Airplane Mode** → open the app → add a worker → close and reopen → the worker is still there.
 4. Record a payment → **Share** → WhatsApp; also try **PDF** and **Print**.
-5. Settings → **Export JSON backup** on the phone → send the file to your PC → on the PC: Settings → **Restore / merge backup**.
+5. **Sales:** ➕ → New sale → add 2 items, enter part payment, choose 👛 My pocket → Save → the bill shows the due → **WhatsApp** / **PDF** → later tap **Receive** to clear it.
+6. **My Money:** open it from the bottom bar → check *came into my pocket* / *went out of my pocket* match what you entered.
+7. Settings → **Export JSON backup** on the phone → send the file to your PC → on the PC: Settings → **Restore / merge backup**.

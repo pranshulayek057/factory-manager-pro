@@ -5,6 +5,7 @@ import { t, setLang, getLang } from './i18n.js';
 import { toast, icon, download, compressImage, confirmBox, modal, opt, field } from './dom.js';
 import { Repo } from './repo.js';
 import { listEditor } from './lists.js';
+import { walletSeg } from './common.js';
 import { Lock, AUTO_LOCK_OPTIONS } from './lock.js';
 import { validPin, encryptJSON, decryptJSON } from './secure.js';
 
@@ -45,6 +46,10 @@ export function render(v, ctx) {
       </section>
     </div>
     <div class="stack">
+      <section class="card" id="moneyCard"><div class="card-head"><h2>👛 ${t('myMoney')}</h2></div>
+        <div class="field"><label>${t('defaultWallet')}</label>${walletSeg('defWallet', s.defaultWallet === 'factory' ? 'factory' : 'owner', 'pay')}</div>
+        <p class="hint" style="margin-top:10px">This is only the starting choice on every payment, expense and sale — you can change it on each entry. <b>👛 My pocket</b>: money you pay or receive yourself never changes the factory cash box. <b>🏭 Factory cash / bank</b>: it goes in or out of the factory cashbook.</p>
+      </section>
       <form class="card" id="profile"><div class="card-head"><h2>${t('factoryProfile')}</h2></div><div class="form">
         <div class="field full"><label>${t('factoryName')}</label><input name="factoryName" value="${esc(s.factoryName)}" placeholder="e.g. Raha Garments"></div>
         <div class="field full"><label>${t('address')}</label><input name="factoryAddress" value="${esc(s.factoryAddress)}"></div>
@@ -55,6 +60,8 @@ export function render(v, ctx) {
       </div><div class="btn-row" style="margin-top:16px"><div class="spacer"></div><button class="btn primary">${t('save')}</button></div></form>
 
       <section class="card" id="lists"><div class="card-head"><h2>${icon('edit').replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}${t('customize')}</h2></div><div id="listEditor"></div></section>
+
+      <section class="card" id="binCard"><div class="card-head"><h2>♻️ ${t('recycleBin')}</h2><span class="badge" id="binCount"></span></div><div id="binBody"></div></section>
 
       <section class="card"><div class="card-head"><h2>${t('aboutApp')}</h2></div>
         <dl class="kv small"><dt>Version</dt><dd>${ctx.APP_VERSION}</dd><dt>${t('device')}</dt><dd style="font-family:var(--mono)">${esc(S.deviceId.slice(0, 8))}</dd><dt>Data</dt><dd>${t('savedOnDevice')}</dd></dl>
@@ -114,6 +121,7 @@ export function render(v, ctx) {
     el.innerHTML = `${t('storage')}: ${(est.usage / 1048576).toFixed(1)} MB used · Protected storage: <b>${persisted ? 'on ✓' : 'not granted — install the app and keep backups'}</b> · Last backup: <b>${b.last ? new Date(b.last).toLocaleString() : 'never'}</b>`;
   });
 
+  v.querySelectorAll('[name=defWallet]').forEach((r) => { r.onchange = async () => { await S.repo.saveSettings({ defaultWallet: r.value }); S.settings.defaultWallet = r.value; if (S.ui.tracker) S.ui.tracker.wallet = r.value; toast(r.value === 'owner' ? `👛 ${t('myPocket')}` : `🏭 ${t('factoryCash')}`, 'good'); }; });
   const prof = v.querySelector('#profile');
   prof.querySelector('#rmLogo')?.addEventListener('click', async () => { await S.repo.saveSettings({ logo: '' }); toast('Logo removed'); });
   prof.onsubmit = async (e) => {
@@ -131,6 +139,7 @@ export function render(v, ctx) {
   v.querySelector('#swHaptic').onchange = (e) => { ctx.prefs.set('haptic', e.target.checked); if (e.target.checked) ctx.fx.success(); };
 
   securityCard(v.querySelector('#secBody'), ctx);
+  binCard(v.querySelector('#binBody'), ctx);
   v.querySelector('#reloadApp').onclick = () => location.reload();
   v.querySelector('#chkUpd').onclick = async (e) => {
     const btn = e.currentTarget; const msg = v.querySelector('#updMsg'); btn.disabled = true; msg.textContent = '⏳ …';
@@ -210,4 +219,31 @@ async function securityCard(box, ctx) {
   });
   box.querySelector('#pinRec').onclick = () => needPin(t('newRecovery'), [], async () => { const code = await Lock.newRecovery(store); setTimeout(() => showRecovery(code), 220); });
   box.querySelector('#pinOff').onclick = () => needPin(t('removePin'), [], async () => { await Lock.disable(store); await ctx.refreshLock(); toast(t('pinOff')); securityCard(box, ctx); });
+}
+
+
+// ---------------------------------------------------------------- recycle bin
+const BIN_ICON = { workers: 'users', production: 'box', payments: 'wallet', expenses_factory: 'receipt', expenses_personal: 'user', cashbook: 'book', attendance: 'calendar', sales: 'bag', sale_receipts: 'cash' };
+async function binCard(box, ctx) {
+  const { S } = ctx;
+  const bin = await S.repo.recycleBin();
+  const cnt = document.getElementById('binCount'); if (cnt) cnt.textContent = bin.length ? `${bin.length}` : '';
+  if (!bin.length) { box.innerHTML = `<p class="muted small">${t('binEmpty')} ✨ — deleted workers, entries, payments and expenses appear here so you can bring them back.</p>`; return; }
+  const when = (iso) => { try { return new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+  box.innerHTML = `<div class="list-items">${bin.slice(0, 50).map((e) => `<div class="bin-item"><span class="k-ico" style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--bad-soft);color:var(--bad);flex:none">${icon(BIN_ICON[e.main] || 'trash').replace('<svg', '<svg width="17" height="17"')}</span>
+      <div class="bi-main"><b>${esc(e.label)}</b><small>${t('deletedMsg')} ${esc(when(e.deletedAt))}${e.items.length > 1 ? ` · ${e.items.length} records` : ''}</small></div>
+      <button class="btn sm soft" data-restore="${esc(e.group)}">${icon('undo')} ${t('restore')}</button>
+      <button class="btn sm icon del" data-forever="${esc(e.group)}" aria-label="${t('deleteForever')}" title="${t('deleteForever')}">${icon('trash')}</button></div>`).join('')}</div>
+    ${bin.length > 50 ? `<p class="hint" style="margin-top:8px">Showing the latest 50 of ${bin.length}.</p>` : ''}
+    <div class="btn-row" style="margin-top:12px"><div class="spacer"></div><button class="btn danger" id="emptyBin">${icon('trash')} ${t('emptyBin')}</button></div>`;
+  box.querySelectorAll('[data-restore]').forEach((b) => b.onclick = async () => { try { const n = await S.repo.restoreDeleted(b.dataset.restore); toast(`${t('restoredMsg')}${n > 1 ? ` · ${n} records` : ''}`, 'good'); } catch (e) { toast(e.message, 'bad'); } });
+  box.querySelectorAll('[data-forever]').forEach((b) => b.onclick = async () => {
+    if (!(await confirmBox(t('deleteForever'), 'This removes it permanently from this device. It cannot be undone (older backup files still contain it).', t('deleteForever')))) return;
+    await S.repo.deleteForever(b.dataset.forever); toast(t('deletedMsg'));
+  });
+  box.querySelector('#emptyBin').onclick = async () => {
+    if (!(await confirmBox(t('emptyBin'), `Permanently remove all ${bin.length} item(s) in the recycle bin? This cannot be undone.`, t('emptyBin')))) return;
+    for (const e of bin) await S.repo.deleteForever(e.group);
+    toast(t('binEmpty'));
+  };
 }

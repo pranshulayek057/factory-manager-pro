@@ -14,3 +14,9 @@
 | Receipt numbers | `RCP-YYYYMMDD-XXXX` uses 4 characters of the payment's unique ID: about 1 in 65,000 chance of two receipts on the same day sharing a number. | The full ID is in the payment record and CSV export. |
 | Bill photos | Compressed and stored on the device + in backups (if ticked). | Tick "Include bill photos" when exporting. |
 | Tests not runnable here | Real install dialog, share sheet, printer, iPhone. | 10-minute checklist at the end of `QA_REPORT.md`. |
+
+## Sales and My Money (v2.4)
+- Bills are simple sale bills, not GST tax invoices: there is no GSTIN, HSN code or tax split yet.
+- Stock is not tracked: selling items does not reduce any stock count.
+- “Change in my pocket” is the change during the dates you pick (money in minus money out), not a running wallet balance, because the app doesn't know how much cash you had in your pocket to begin with.
+- Old entries made before v2.4 have no “Paid from” choice, so they count as 🏭 factory money. Edit an old payment or expense to switch it to 👛 My pocket.

@@ -7,5 +7,7 @@ import * as expenses from './expenses.js';
 import * as personal from './personal.js';
 import * as reports from './reports.js';
 import * as settings from './settings.js';
+import * as sales from './sales.js';
+import * as mymoney from './mymoney.js';
 
-export const VIEWS = { overview, workers, attendance, production, payments, expenses, personal, reports, settings };
+export const VIEWS = { overview, workers, attendance, production, payments, expenses, personal, reports, settings, sales, mymoney };

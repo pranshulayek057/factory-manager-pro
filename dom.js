@@ -30,6 +30,7 @@ const P = {
   monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   lock: '<rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 018 0v3"/><path d="M12 15v2"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
+  bag: '<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 016 0v2"/>', swap: '<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>', pocket: '<path d="M4 4h16v6a8 8 0 01-16 0z"/><path d="M8 10l4 4 4-4"/>',
   refresh: '<path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/>',
 };
 export const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
@@ -37,7 +38,8 @@ export const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="curr
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-export function toast(msg, kind = '') {
+/** toast(msg, kind, {action, onAction, ms}) — optional action button (e.g. Undo). */
+export function toast(msg, kind = '', opts = {}) {
   const box = $('#toasts');
   const el = document.createElement('div');
   const cls = kind === 'money' ? 'good' : kind;
@@ -45,7 +47,13 @@ export function toast(msg, kind = '') {
   el.innerHTML = `${cls === 'good' ? `<span class="t-ico">${icon('check')}</span>` : cls === 'bad' ? `<span class="t-ico">${icon('alert')}</span>` : ''}<span>${esc(msg)}</span>`;
   if (kind === 'money') fx.money(); else if (kind === 'good') fx.success(); else if (kind === 'bad') fx.error();
   box.appendChild(el);
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, kind === 'bad' ? 6000 : 3200);
+  const hide = () => { el.classList.add('out'); setTimeout(() => el.remove(), 260); };
+  if (opts.action) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-act'; b.textContent = opts.action;
+    b.onclick = async () => { b.disabled = true; hide(); await opts.onAction?.(); };
+    el.appendChild(b);
+  }
+  setTimeout(hide, opts.ms || (opts.action ? 7000 : kind === 'bad' ? 6000 : 3200));
 }
 
 /** Opens a modal; returns {el, close}. `onSubmit(form)` may throw to show an inline error. */

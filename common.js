@@ -3,7 +3,7 @@ import { esc, isoDate, isoMonth, daysInMonth } from './util.js';
 import { fmtINR } from './money.js';
 import { toCSV } from './backup.js';
 import { t } from './i18n.js';
-import { download, opt, icon } from './dom.js';
+import { download, opt, icon, modal, toast } from './dom.js';
 
 export const money = (p) => fmtINR(p);
 export const monthRange = (ym = isoMonth()) => ({ from: `${ym}-01`, to: `${ym}-${String(daysInMonth(ym)).padStart(2, '0')}` });
@@ -70,3 +70,47 @@ export const today = () => isoDate();
 export const nameOf = (S, id) => { const w = S.workerMap[id]; return w ? `${w.code} · ${w.name}` : '—'; };
 const KICON = { good: 'check', bad: 'alert', warn: 'clock', accent: 'rupee', info: 'cash' };
 export const kpi = (label, value, sub = '', cls = '', ic = '') => `<div class="kpi ${cls}"><div class="k-top"><span class="k-ico">${icon(ic || KICON[cls] || 'chart')}</span><div class="label">${esc(label)}</div></div><div class="value" data-count>${value}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
+
+
+/**
+ * Ask before deleting. Resolves to the (optional) reason, or null if cancelled.
+ * Deleted items go to Settings → Recycle bin and can be restored.
+ */
+export function confirmDelete(title, message, { reason = true, label = t('delete') } = {}) {
+  return new Promise((resolve) => {
+    let done = false;
+    const m = modal({
+      title: `🗑️ ${title}`, submitLabel: label,
+      body: `<p>${message}</p>${reason ? `<div class="field" style="margin-top:14px"><label>${esc(t('reason'))} <span class="muted">(${esc(t('optional'))})</span></label><input name="reason" maxlength="120" autocomplete="off"></div>` : ''}
+        <p class="hint" style="margin-top:12px">♻️ ${esc(t('binHint'))}</p>`,
+      onSubmit: (f) => { done = true; resolve(f.reason ? f.reason.value.trim() : ''); },
+      onOpen: (f) => { const b = f.querySelector('button[type=submit]'); b.classList.remove('primary'); b.classList.add('danger-solid'); },
+    });
+    const ob = new MutationObserver(() => { if (!document.body.contains(m.el)) { ob.disconnect(); if (!done) resolve(null); } });
+    ob.observe(document.body, { childList: true });
+  });
+}
+/** "Deleted · Undo" notification. */
+export function undoToast(ctx, msg, group) {
+  toast(`${msg}`, '', { action: `↩ ${t('undo')}`, onAction: async () => { await ctx.S.repo.restoreDeleted(group); toast(t('restoredMsg'), 'good'); } });
+}
+
+// ---------------------------------------------------------------- whose money (my pocket / factory)
+export const defaultWallet = (S) => (S.settings?.defaultWallet === 'factory' ? 'factory' : 'owner');
+/** Two big choices: 👛 My pocket / 🏭 Factory cash-bank. kind 'pay' (money going out) or 'get' (money coming in). */
+export function walletSeg(name, value, kind = 'pay') {
+  const opt2 = (v, emoji, title, hint) => `<label class="w-opt ${value === v ? 'on' : ''}" data-w="${v}"><input type="radio" name="${name}" value="${v}" ${value === v ? 'checked' : ''}><span class="w-emoji" aria-hidden="true">${emoji}</span><span class="w-txt"><b>${esc(title)}</b><small>${esc(hint)}</small></span></label>`;
+  return `<div class="wallet-seg" role="radiogroup" aria-label="${esc(t(kind === 'pay' ? 'paidFrom' : 'receivedInto'))}">
+    ${opt2('owner', '👛', t('myPocket'), t(kind === 'pay' ? 'pocketHintPay' : 'pocketHintGet'))}
+    ${opt2('factory', '🏭', t('factoryCash'), t(kind === 'pay' ? 'factoryHintPay' : 'factoryHintGet'))}</div>`;
+}
+export const walletField = (name, value, kind = 'pay', cls = 'full') => `<div class="field ${cls} wallet-field"><label>${esc(t(kind === 'pay' ? 'paidFrom' : 'receivedInto'))}</label>${walletSeg(name, value, kind)}</div>`;
+export function bindWallet(root) {
+  root.querySelectorAll('.wallet-seg').forEach((seg) => seg.addEventListener('change', () => {
+    seg.querySelectorAll('.w-opt').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked));
+  }));
+}
+export const walletBadge = (r) => ((r?.paidFrom || r?.into) === 'owner'
+  ? `<span class="badge w-owner" title="${esc(t('myPocket'))}">👛 ${esc(t('myPocket'))}</span>`
+  : `<span class="badge w-factory" title="${esc(t('factoryCash'))}">🏭 ${esc(t('factory'))}</span>`);
+export const saleBadge = (status) => `<span class="badge ${status === 'paid' ? 'good' : status === 'partial' ? 'warn' : 'bad'}">${esc(t({ paid: 'statusPaid', partial: 'statusPartial', due: 'statusDue' }[status]))}</span>`;

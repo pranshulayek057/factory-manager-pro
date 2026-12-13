@@ -1,7 +1,7 @@
 {
   "name": "Factory Manager Pro",
   "short_name": "Factory Mgr",
-  "description": "Offline garment factory manager: workers, attendance, piece-rate production, payments, expenses, cashbook and receipts.",
+  "description": "Offline garment factory manager: workers, attendance, piece-rate production, payments, expenses, cashbook and receipts. Sales bills, customer dues and a My Money view of what came from your own pocket.",
   "id": "./",
   "start_url": "./index.html#/overview",
   "scope": "./",
@@ -57,6 +57,17 @@
   ],
   "shortcuts": [
     {
+      "name": "New sale",
+      "short_name": "Sale",
+      "url": "./index.html#/sales?add=sale",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
       "name": "Add expense",
       "short_name": "Expense",
       "url": "./index.html#/overview?add=expense",
@@ -68,9 +79,9 @@
       ]
     },
     {
-      "name": "Mark attendance",
-      "short_name": "Attendance",
-      "url": "./index.html#/attendance",
+      "name": "Record payment",
+      "short_name": "Payment",
+      "url": "./index.html#/payments",
       "icons": [
         {
           "src": "./icon-192.png",
@@ -79,9 +90,9 @@
       ]
     },
     {
-      "name": "Record payment",
-      "short_name": "Payment",
-      "url": "./index.html#/payments",
+      "name": "My Money",
+      "short_name": "My Money",
+      "url": "./index.html#/mymoney",
       "icons": [
         {
           "src": "./icon-192.png",
