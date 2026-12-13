@@ -7,6 +7,7 @@ import { money, monthRange, kpi, today } from './common.js';
 import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
 import { expenseForm } from './expenses.js';
+import { trackerHtml, bindTracker } from './tracker.js';
 
 export function render(v, ctx) {
   const { S } = ctx;
@@ -38,8 +39,10 @@ export function render(v, ctx) {
 
   v.innerHTML = `
     <section class="hero">
+      <span class="orb o1" aria-hidden="true"></span><span class="orb o2" aria-hidden="true"></span>
       <h2>${esc(greet)}${S.settings.factoryName ? `, ${esc(S.settings.factoryName)}` : ''} 👋</h2>
-      <p>${first ? esc(t('emptyBook')) : `${t('activeWorkers')}: ${active.length} · ${t('todayPresent')}: ${present} · ${money(pp.payable)} ${esc(t('stillToPay'))}`}</p>
+      <p>${first ? esc(t('emptyBook')) : esc(CRUMB_DATE())}</p>
+      ${first ? '' : `<div class="hero-stats"><div>${t('todayPresent')}<b>${present}/${active.length}</b></div><div>${t('outstanding')}<b>${money(pp.payable)}</b></div><div>${t('todayExp')}<b>${money(expToday.total)}</b></div></div>`}
       <div class="btn-row">${first ? `<a class="btn white" href="#/settings">${icon('gear')} ${esc(t('setupFactory'))}</a><a class="btn" href="#/workers">${icon('users')} ${t('addWorker')}</a>`
         : `<a class="btn white" href="#/attendance">${icon('calendar')} ${t('markAttendance')}</a><button class="btn" type="button" data-q="prod">${icon('box')} ${t('addProduction')}</button>`}</div>
     </section>
@@ -49,6 +52,7 @@ export function render(v, ctx) {
       <a href="#/payments" data-q="pay"><span class="q-ico">${icon('wallet')}</span><span>${t('recordPayment')}<small>${money(pp.payable)} pending</small></span></a>
       <a href="#/expenses" data-q="exp"><span class="q-ico">${icon('receipt')}</span><span>${t('addExpense')}<small>${money(expToday.total)} today</small></span></a>
     </div>
+    ${trackerHtml(S)}
     <div class="kpis">
       ${kpi(t('activeWorkers'), active.length, `${d.workers.length} total`, '', 'users')}
       ${kpi(t('todayPresent'), present, `${att.length}/${active.length} marked`, 'good', 'check')}
@@ -76,6 +80,7 @@ export function render(v, ctx) {
         : emptyState('Nothing recorded yet', '', 'clock')}</section>
     </div>`;
 
+  bindTracker(v, ctx);
   v.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', (e) => {
     e.preventDefault();
     ({ prod: productionForm, pay: paymentForm, exp: expenseForm })[b.dataset.q](ctx);
@@ -95,4 +100,5 @@ export function render(v, ctx) {
   }
   if (expM.count) chart('ovSplit', { type: 'doughnut', data: { labels: expM.byMode.map((m) => m.key), datasets: [{ data: expM.byMode.map((m) => m.total / 100), backgroundColor: palette() }] }, options: { cutout: '68%' } });
 }
+const CRUMB_DATE = () => new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 const prodLast30 = (d) => d.production.some((p) => C.activeProd(p) && p.date >= addDays(today(), -29));

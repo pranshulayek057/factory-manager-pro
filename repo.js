@@ -280,6 +280,91 @@ export class Repo {
     must(String(reason || '').trim().length >= 3, 'A reason is required');
     return (await this._commit([{ coll: 'cashbook', record: { ...c, status: 'void', voidReason: reason } }, this._audit('cash.void', 'cashbook', id, { reason })]))[0];
   }
+  // ---------------- customisable lists (add / edit / rename / delete) ----------------
+  /**
+   * kind: 'categories' | 'departments' | 'units' | 'statuses' | 'fcats' | 'pcats'
+   * Items: categories {name, department}; statuses {code, label, value}; others plain strings.
+   */
+  static LIST_KEYS = { categories: 'categories', departments: 'departments', units: 'units', statuses: 'attendanceStatuses', fcats: 'factoryExpenseCategories', pcats: 'personalExpenseCategories' };
+  static keyOf(kind, item) { return kind === 'categories' ? item.name : kind === 'statuses' ? item.code : item; }
+
+  /** How many saved records use an item (shown before renaming/deleting). */
+  async listUsage(kind, key) {
+    const has = (arr, fn) => arr.filter(fn).length;
+    if (kind === 'categories') return { workers: has(await this.all('workers'), (w) => (w.rates || []).some((r) => r.category === key)), entries: has(await this.all('production'), (p) => p.category === key) };
+    if (kind === 'departments') return { workers: has(await this.all('workers'), (w) => w.department === key), entries: has(await this.all('production'), (p) => p.department === key) };
+    if (kind === 'units') return { workers: has(await this.all('workers'), (w) => (w.rates || []).some((r) => r.unit === key)), entries: has(await this.all('production'), (p) => p.unit === key) };
+    if (kind === 'statuses') return { workers: 0, entries: has(await this.all('attendance'), (a) => a.status === key) };
+    if (kind === 'fcats') return { workers: 0, entries: has(await this.all('expenses_factory'), (e) => e.category === key) };
+    if (kind === 'pcats') return { workers: 0, entries: has(await this.all('expenses_personal'), (e) => e.category === key) };
+    throw new ValidationError('Unknown list');
+  }
+
+  /** Add (oldKey = null) or edit/rename an item. Renames flow to workers' rates and, if asked, to past entries. */
+  async saveListItem(kind, oldKey, item, { updatePast = true } = {}) {
+    const sKey = Repo.LIST_KEYS[kind]; must(sKey, 'Unknown list');
+    const s = await this.settings();
+    const list = clone(s[sKey]);
+    const norm = (x) => String(x || '').trim().replace(/\s+/g, ' ');
+    if (kind === 'categories') item = { name: norm(item.name), department: norm(item.department) };
+    else if (kind === 'statuses') item = { code: norm(item.code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4), label: norm(item.label), value: Math.max(0, Math.min(1, Number(item.value) || 0)) };
+    else item = norm(item);
+    const newKey = Repo.keyOf(kind, item);
+    must(newKey, kind === 'statuses' ? 'Enter a short code (e.g. OT)' : 'Name cannot be empty');
+    must(String(newKey).length <= 40, 'Keep the name under 40 characters');
+    if (kind === 'statuses') must(item.label, 'Enter a label');
+    const idx = oldKey === null ? -1 : list.findIndex((x) => Repo.keyOf(kind, x) === oldKey);
+    must(oldKey === null || idx >= 0, 'Item not found — it may have been changed already');
+    const clash = list.findIndex((x) => String(Repo.keyOf(kind, x)).toLowerCase() === String(newKey).toLowerCase());
+    must(clash < 0 || clash === idx, `“${newKey}” already exists`);
+    if (kind === 'fcats') must(oldKey !== LABOUR_CATEGORY, 'The Labour / Worker Payment category is used by automatic payment entries and cannot be renamed');
+    if (kind === 'statuses' && idx >= 0 && list[idx].builtin) { must(newKey === oldKey, 'Built-in status codes (P, A, H, L, WO) cannot change — you can edit the label and day value'); item.builtin = true; }
+    if (idx < 0) list.push(item); else list[idx] = item;
+    const renamed = oldKey !== null && oldKey !== newKey;
+    const next = { ...s, [sKey]: list, id: 'main' };
+    if (kind === 'departments' && renamed) next.categories = next.categories.map((c) => (c.department === oldKey ? { ...c, department: newKey } : c));
+    const ops = [{ coll: 'settings', record: next }];
+    let changedPast = 0;
+    if (renamed) {
+      if (kind === 'categories' || kind === 'units' || kind === 'departments') {
+        for (const w of await this.all('workers')) {
+          let touched = false;
+          const rates = (w.rates || []).map((r) => {
+            if (kind === 'categories' && r.category === oldKey) { touched = true; return { ...r, category: newKey }; }
+            if (kind === 'units' && r.unit === oldKey) { touched = true; return { ...r, unit: newKey }; }
+            return r;
+          });
+          const dept = kind === 'departments' && w.department === oldKey ? newKey : w.department;
+          if (touched || dept !== w.department) ops.push({ coll: 'workers', record: { ...w, rates, department: dept } });
+        }
+      }
+      if (updatePast) {
+        const field = { categories: ['production', 'category'], departments: ['production', 'department'], units: ['production', 'unit'], statuses: ['attendance', 'status'], fcats: ['expenses_factory', 'category'], pcats: ['expenses_personal', 'category'] }[kind];
+        for (const r of await this.all(field[0], { includeDeleted: true })) {
+          if (r[field[1]] === oldKey) { ops.push({ coll: field[0], record: { ...r, [field[1]]: newKey } }); changedPast++; }
+        }
+      }
+    }
+    ops.push(this._audit(oldKey === null ? 'list.add' : renamed ? 'list.rename' : 'list.edit', 'settings', 'main', { list: kind, from: oldKey, to: newKey, updatePast: renamed && updatePast, changedPast }));
+    await this._commit(ops);
+    return { item, renamed, changedPast };
+  }
+
+  /** Remove an item from a pick-list. Past entries keep their text; built-ins that the app relies on are protected. */
+  async removeListItem(kind, key) {
+    const sKey = Repo.LIST_KEYS[kind]; must(sKey, 'Unknown list');
+    const s = await this.settings();
+    const list = s[sKey];
+    const item = list.find((x) => Repo.keyOf(kind, x) === key);
+    must(item, 'Item not found');
+    if (kind === 'fcats') must(key !== LABOUR_CATEGORY, 'The Labour / Worker Payment category is needed for automatic payment entries');
+    if (kind === 'statuses') must(!item.builtin, 'Built-in attendance statuses cannot be deleted');
+    must(list.length > 1, 'Keep at least one item in this list');
+    const next = { ...s, [sKey]: list.filter((x) => Repo.keyOf(kind, x) !== key), id: 'main' };
+    await this._commit([{ coll: 'settings', record: next }, this._audit('list.remove', 'settings', 'main', { list: kind, item: key })]);
+    return true;
+  }
+
   async setOpeningCash(date, amountPaise) {
     must(isDate(date), 'Valid date required');
     must(Number.isInteger(amountPaise) && amountPaise >= 0, 'Opening balance must be 0 or more');

@@ -1,6 +1,7 @@
 // DOM helpers: icons, modals, toasts, prompts, charts, downloads.
 import { esc } from './util.js';
 import { t } from './i18n.js';
+import { fx } from './feedback.js';
 
 const P = {
   home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
@@ -36,7 +37,10 @@ export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 export function toast(msg, kind = '') {
   const box = $('#toasts');
   const el = document.createElement('div');
-  el.className = `toast ${kind}`; el.setAttribute('role', 'status'); el.textContent = msg;
+  const cls = kind === 'money' ? 'good' : kind;
+  el.className = `toast ${cls}`; el.setAttribute('role', 'status');
+  el.innerHTML = `${cls === 'good' ? `<span class="t-ico">${icon('check')}</span>` : cls === 'bad' ? `<span class="t-ico">${icon('alert')}</span>` : ''}<span>${esc(msg)}</span>`;
+  if (kind === 'money') fx.money(); else if (kind === 'good') fx.success(); else if (kind === 'bad') fx.error();
   box.appendChild(el);
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, kind === 'bad' ? 6000 : 3200);
 }
@@ -64,10 +68,17 @@ export function modal({ title, body, foot = '', wide = false, onSubmit, submitLa
     e.preventDefault();
     if (!onSubmit || busy) return;
     busy = true; const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
-    try { const r = await onSubmit(form); if (r !== false) close(); } catch (err) { form.querySelector('[data-err]').textContent = err.message || String(err); } finally { busy = false; btn.disabled = false; }
+    try { const r = await onSubmit(form); if (r !== false) close(); } catch (err) {
+      form.querySelector('[data-err]').textContent = err.message || String(err); fx.error();
+      form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake');
+    } finally { busy = false; btn.disabled = false; }
   });
+  fx.open();
   onOpen?.(form, close);
-  setTimeout(() => form.querySelector('input:not([type=hidden]),select,textarea')?.focus(), 30);
+  // Autofocus only on PCs (no surprise keyboard on phones) and never steal focus from a field the user already picked.
+  if (!matchMedia('(pointer: coarse)').matches) {
+    requestAnimationFrame(() => { if (!form.contains(document.activeElement)) form.querySelector('input:not([type=hidden]):not([readonly]),select,textarea')?.focus({ preventScroll: true }); });
+  }
   return { el: form, close };
 }
 
@@ -163,3 +174,25 @@ export function compressImage(file, maxSide = 1280, quality = 0.62) {
 
 export const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(label ?? v)}</option>`;
 export const field = (label, inner, cls = '') => `<div class="field ${cls}"><label>${esc(label)}</label>${inner}</div>`;
+
+
+/** Animate numbers (₹ amounts and counts) from 0 to their value — used on dashboards. */
+export function countUp(root) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  root.querySelectorAll('[data-count]').forEach((el) => {
+    const txt = el.textContent;
+    const m = txt.match(/^(-?)(₹?)([\d,]+(?:\.\d+)?)$/);
+    if (!m) return;
+    const target = parseFloat(m[3].replace(/,/g, ''));
+    if (!target) return;
+    const dec = (m[3].split('.')[1] || '').length;
+    const fmt = new Intl.NumberFormat('en-IN', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    const t0 = performance.now(); const dur = 700;
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / dur); const e = 1 - Math.pow(1 - k, 3);
+      el.textContent = `${m[1]}${m[2]}${fmt.format(target * e)}`;
+      if (k < 1) requestAnimationFrame(step); else el.textContent = txt;
+    };
+    requestAnimationFrame(step);
+  });
+}

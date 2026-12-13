@@ -1,10 +1,17 @@
-# QA Test Report — Factory Manager Pro v2.0.0 (no login, on-device)
+# QA Test Report — Factory Manager Pro v2.1.0 (no login, on-device)
 
 Run on 13 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrome via Playwright. Two suites:
-- `tests/core.test.mjs` (Node, real IndexedDB behaviour via `fake-indexeddb`): 23/23 passed.
-- `tests/e2e_qa.py` (Chrome against the real app over HTTP, with service worker): 27/27 checks passed.
+- `tests/core.test.mjs` (Node, real IndexedDB behaviour via `fake-indexeddb`): 24/24 passed.
+- `tests/e2e_qa.py` (Chrome against the real app over HTTP, with service worker): 32/32 checks passed, three full runs in a row.
 
-**Defects found and fixed during this build:**
+**v2.1 defects found and fixed:**
+1. Typing could land in the wrong box when a form opened slowly (the mobile number went into Worker ID in 1 of 8 stress runs). Autofocus now never moves the cursor away from a box you already chose, and never pops up the keyboard on phones.
+2. The sound/vibration switches had zero size.
+3. The tracker's Factory/Personal tabs were 40 px tall.
+4. A data refresh after saving replayed the page entrance animation.
+5. Saving the factory profile reloaded the page, which could interrupt the next action.
+
+**v2.0 defects found and fixed:**
 1. The mobile menu button showed on PC.
 2. Tab buttons were 40 px tall (below 44 px).
 3. The cashbook listed future dates up to the month end.
@@ -19,7 +26,7 @@ Run on 13 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrom
 |---|---|---|---|---|
 | 1 | Integer-paisa money maths | Node: 3×₹0.10, ₹1.005, "1,234.56", 2.5×₹40, 1.333×₹45.67, 1,000-step sum, Indian format | 30 paise exact; ₹1.005 → 101 paise; ₹60.88; ₹1,23,456.78 | PASS |
 | 2 | Worker IDs and validation | Node + browser form | WRK-001/002 generated; duplicate ID, 5-digit mobile and 1-letter name rejected; avatars shown | PASS |
-| 3 | Custom departments/categories; several rates per worker | Node | Custom department and category saved; one worker holds ₹40/₹50/₹60 rates | PASS |
+| 3 | Custom lists + **list editor** | Node + browser: add, rename, delete in Settings → Customise lists | Renaming “Shirt stitching” updated the worker’s rate and 1 past entry (amounts unchanged); “Also rename in past entries” option shown; new category added; personal category deleted; built-in statuses and the Labour category are protected; audit log written | PASS |
 | 4 | Old rates never change | Node + browser | Old entry stays ₹40 after the rate becomes ₹45; form auto-fills ₹40; 12.5 pcs shows ₹500.00 | PASS |
 | 5 | Editing production needs a reason and is logged | Node | Empty reason refused; edit history + audit log written; void removes it from earnings | PASS |
 | 6 | Bulk attendance | Node + browser | One record per worker per day; re-saving writes nothing; UI “Mark all P” → Present today = 2 | PASS |
@@ -44,9 +51,11 @@ Run on 13 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrom
 | 25 | Move data via backup file (phone ↔ PC) | Browser: export → erase all → restore | Status chip “Backup due” → “Backed up today”; 9/9 records restored; second restore adds no duplicates | PASS |
 | 26 | Erase all data is protected | Node + browser | Wrong text keeps data; typing `ERASE` wipes records and photos | PASS |
 | 27 | No login + Install button | Browser: opens straight to the dashboard; simulated install offer → button appears → opens install prompt → disappears after install; never shown when already installed. **You:** install on your phone and PC and check the button is gone | PASS · MANUAL-ON-DEVICE (real install dialog) |
-| 28 | Themes, language | Browser | 5 colour themes × light/dark apply instantly and survive reload; Auto follows the device’s dark mode live; Hindi menu and titles | PASS |
+| 28 | Themes, language | Browser | 10 colour themes × light/dark apply instantly and survive reload; Auto follows the device’s dark mode live; Hindi menu and titles | PASS |
 | 29 | Phone and PC layouts | Browser: 9 screens × 360/390/768/1440 px × light/dark × EN/HI = 144 renders | No sideways scroll, every control ≥ 44 px, bottom bar + “+” on phones / sidebar on PC, bundled fonts load, 0 JS errors. Startup 36–44 ms warm, 74 ms first load | PASS |
 | 30 | Offline / Airplane Mode | Browser: service worker, manifest, icons, install screenshots; go offline → reload, add entry, chart, PDF | Everything works offline; offline entries survive reloads | PASS |
+| 31 | Home expense tracker + “Add expense” shortcut | Browser | ₹120 factory (Transport, UPI) and ₹75 personal expenses saved from the home screen appear in their lists; the shortcut link opens the tracker with the amount box focused | PASS |
+| 32 | Sound & vibration | Browser (vibration and audio monitored) | Taps and saves produced 4 vibrations and 6 sounds; with both switched off in Settings, a save produced none. **You:** feel the vibration on an Android phone | PASS · MANUAL-ON-DEVICE (feel/hear on phone) |
 
 ## 10-minute check on your own devices
 1. Open the site on your **PC** → click **Install app** → the app opens in its own window → the Install button is gone.

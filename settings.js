@@ -2,7 +2,9 @@ import { esc } from './util.js';
 import { exportBackup, restoreBackup } from './backup.js';
 import { LABOUR_CATEGORY } from './calc.js';
 import { t, setLang, getLang } from './i18n.js';
-import { toast, icon, download, compressImage, confirmBox, modal } from './dom.js';
+import { toast, icon, download, compressImage, confirmBox, modal, opt, field } from './dom.js';
+import { Repo } from './repo.js';
+import { catColor } from './tracker.js';
 
 export function render(v, ctx) {
   const { S, theme } = ctx; const s = S.settings;
@@ -14,9 +16,13 @@ export function render(v, ctx) {
         <div class="field"><label>${t('theme')}</label><div class="mode-seg" role="radiogroup">
           ${[['light', 'sun'], ['dark', 'moon'], ['system', 'monitor']].map(([m, ic]) => `<button type="button" role="radio" aria-checked="${theme.mode() === m}" class="${theme.mode() === m ? 'on' : ''}" data-mode="${m}">${icon(ic)} ${t(m)}</button>`).join('')}</div></div>
         <div class="field" style="margin-top:16px"><label>${t('colorTheme')}</label><div class="swatches">
-          ${accents.map(([k, c]) => `<button type="button" class="swatch ${theme.accent() === k ? 'on' : ''}" data-accent="${k}" aria-pressed="${theme.accent() === k}"><i style="background:linear-gradient(135deg, ${c}, ${c}cc)"></i>${t(k)}</button>`).join('')}</div></div>
+          ${accents.map(([k, c]) => `<button type="button" class="swatch ${theme.accent() === k ? 'on' : ''}" data-accent="${k}" aria-pressed="${theme.accent() === k}"><i style="background:linear-gradient(135deg, ${c}, ${theme.ACCENT2[k]})"></i>${t(k)}</button>`).join('')}</div></div>
         <div class="field" style="margin-top:16px"><label>${t('language')}</label><div class="mode-seg">
           <button type="button" class="${getLang() === 'en' ? 'on' : ''}" data-lang="en">English</button><button type="button" class="${getLang() === 'hi' ? 'on' : ''}" data-lang="hi">हिन्दी</button></div></div>
+        <div class="field" style="margin-top:16px"><label>${t('feedback')}</label>
+          <div class="switch-row"><span>${t('soundFx')}</span><label class="switch"><input type="checkbox" id="swSound" ${ctx.prefs.sound() ? 'checked' : ''} aria-label="${t('soundFx')}"><span></span></label></div>
+          <div class="switch-row"><span>${t('vibration')} <small class="muted">(Android)</small></span><label class="switch"><input type="checkbox" id="swHaptic" ${ctx.prefs.haptic() ? 'checked' : ''} aria-label="${t('vibration')}"><span></span></label></div>
+        </div>
       </section>
 
       <section class="card"><div class="card-head"><h2>${t('backup')}</h2>${b.due ? `<span class="badge warn">${t('backupDue')}</span>` : b.last ? `<span class="badge good">${t('backedUp')}</span>` : ''}</div>
@@ -42,24 +48,17 @@ export function render(v, ctx) {
         <p class="hint full">Shown in the sidebar and on every receipt.</p>
       </div><div class="btn-row" style="margin-top:16px"><div class="spacer"></div><button class="btn primary">${t('save')}</button></div></form>
 
-      <form class="card" id="lists"><div class="card-head"><h2>${t('lists')}</h2></div><p class="hint" style="margin-bottom:12px">One item per line. Categories: “Category | Department”. Statuses: “CODE | Label | day value”.</p><div class="form">
-        <div class="field"><label>${t('departments')}</label><textarea name="departments" rows="6">${esc(s.departments.join('\n'))}</textarea></div>
-        <div class="field"><label>${t('units')}</label><textarea name="units" rows="6">${esc(s.units.join('\n'))}</textarea></div>
-        <div class="field full"><label>${t('categories')}</label><textarea name="categories" rows="6">${esc(s.categories.map((c) => `${c.name} | ${c.department || ''}`).join('\n'))}</textarea></div>
-        <div class="field full"><label>${t('statuses')}</label><textarea name="statuses" rows="6">${esc(s.attendanceStatuses.map((x) => `${x.code} | ${x.label} | ${x.value}`).join('\n'))}</textarea><span class="hint">Built-in P, A, H, L, WO cannot be removed (past attendance uses them).</span></div>
-        <div class="field"><label>${t('factoryExpenses')}</label><textarea name="fcats" rows="6">${esc(s.factoryExpenseCategories.join('\n'))}</textarea></div>
-        <div class="field"><label>${t('personalExpenses')}</label><textarea name="pcats" rows="6">${esc(s.personalExpenseCategories.join('\n'))}</textarea></div>
-      </div><div class="btn-row" style="margin-top:16px"><div class="spacer"></div><button class="btn primary">${t('save')}</button></div></form>
+      <section class="card" id="lists"><div class="card-head"><h2>${icon('edit').replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}${t('customize')}</h2></div><div id="listEditor"></div></section>
 
       <section class="card"><div class="card-head"><h2>${t('aboutApp')}</h2></div>
-        <dl class="kv small"><dt>Version</dt><dd>2.0.0</dd><dt>${t('device')}</dt><dd style="font-family:var(--mono)">${esc(S.deviceId.slice(0, 8))}</dd><dt>Data</dt><dd>${t('savedOnDevice')}</dd></dl>
+        <dl class="kv small"><dt>Version</dt><dd>2.1.0</dd><dt>${t('device')}</dt><dd style="font-family:var(--mono)">${esc(S.deviceId.slice(0, 8))}</dd><dt>Data</dt><dd>${t('savedOnDevice')}</dd></dl>
         <div class="btn-row" style="margin-top:14px"><button class="btn danger" id="erase">${icon('trash')} ${t('eraseAll')}</button></div>
       </section>
     </div></div>`;
 
   v.querySelectorAll('[data-mode]').forEach((x) => { x.onclick = () => theme.set({ mode: x.dataset.mode }); });
   v.querySelectorAll('[data-accent]').forEach((x) => { x.onclick = () => theme.set({ accent: x.dataset.accent }); });
-  v.querySelectorAll('[data-lang]').forEach((x) => { x.onclick = () => { setLang(x.dataset.lang); location.reload(); }; });
+  v.querySelectorAll('[data-lang]').forEach((x) => { x.onclick = () => { setLang(x.dataset.lang); ctx.refreshShell(); }; });
 
   const ib = v.querySelector('#installBox');
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -99,26 +98,12 @@ export function render(v, ctx) {
       const patch = { factoryName: prof.factoryName.value.trim(), factoryAddress: prof.factoryAddress.value.trim(), factoryPhone: prof.factoryPhone.value.trim() };
       if (prof.logo.files[0]) patch.logo = await compressImage(prof.logo.files[0], 256, 0.85);
       await S.repo.saveSettings(patch); toast('Profile saved', 'good');
-      setTimeout(() => location.reload(), 500);
+      await ctx.refreshShell();
     } catch (err) { toast(err.message, 'bad'); }
   };
-  const lists = v.querySelector('#lists');
-  lists.onsubmit = async (e) => {
-    e.preventDefault();
-    const lines = (x) => [...new Set(x.split('\n').map((l) => l.trim()).filter(Boolean))];
-    try {
-      const statuses = lines(lists.statuses.value).map((l) => { const [code, label, val] = l.split('|').map((x) => x.trim()); return { code: code.toUpperCase(), label: label || code, value: Math.max(0, Math.min(1, Number(val) || 0)) }; });
-      for (const bs of S.settings.attendanceStatuses.filter((x) => x.builtin)) if (!statuses.some((x) => x.code === bs.code)) statuses.unshift(bs);
-      statuses.forEach((x) => { if (S.settings.attendanceStatuses.find((y) => y.code === x.code && y.builtin)) x.builtin = true; });
-      const fcats = lines(lists.fcats.value); if (!fcats.includes(LABOUR_CATEGORY)) fcats.push(LABOUR_CATEGORY);
-      await S.repo.saveSettings({
-        departments: lines(lists.departments.value), units: lines(lists.units.value),
-        categories: lines(lists.categories.value).map((l) => { const [name, department] = l.split('|').map((x) => x.trim()); return { name, department: department || '' }; }),
-        attendanceStatuses: statuses, factoryExpenseCategories: fcats, personalExpenseCategories: lines(lists.pcats.value),
-      });
-      toast('Lists saved', 'good');
-    } catch (err) { toast(err.message, 'bad'); }
-  };
+  listEditor(v.querySelector('#listEditor'), ctx);
+  v.querySelector('#swSound').onchange = (e) => { ctx.prefs.set('sound', e.target.checked); if (e.target.checked) ctx.fx.success(); };
+  v.querySelector('#swHaptic').onchange = (e) => { ctx.prefs.set('haptic', e.target.checked); if (e.target.checked) ctx.fx.success(); };
 
   v.querySelector('#erase').onclick = () => {
     modal({
@@ -131,4 +116,63 @@ export function render(v, ctx) {
       },
     });
   };
+}
+
+
+// ---------------------------------------------------------------- list editor
+const LISTS = [
+  ['categories', 'categories'], ['departments', 'departments'], ['units', 'units'], ['statuses', 'statuses'], ['fcats', 'fExpCats'], ['pcats', 'pExpCats'],
+];
+function listEditor(box, ctx) {
+  const { S } = ctx;
+  const st = (S.ui.lists ||= { tab: 'categories' });
+  const s = S.settings;
+  const items = s[Repo.LIST_KEYS[st.tab]];
+  const key = (x) => Repo.keyOf(st.tab, x);
+  const locked = (x) => (st.tab === 'fcats' && x === 'Labour / Worker Payment');
+  const sub = (x) => st.tab === 'categories' ? (x.department || '—') : st.tab === 'statuses' ? `${x.label} · ${x.value} day${x.builtin ? ' · built-in' : ''}` : (locked(x) ? 'automatic — used by worker payments' : '');
+  const label = (x) => st.tab === 'statuses' ? x.code : key(x);
+  box.innerHTML = `<div class="tabs" role="tablist">${LISTS.map(([k, l]) => `<button type="button" role="tab" data-lt="${k}" class="${st.tab === k ? 'active' : ''}" aria-selected="${st.tab === k}">${t(l)}</button>`).join('')}</div>
+    <div class="btn-row" style="margin-bottom:12px"><span class="muted small">${items.length} items</span><div class="spacer"></div><button type="button" class="btn primary sm" id="liAdd">${icon('plus')} ${t('addNew')}</button></div>
+    <div class="list-items">${items.map((x, i) => `<div class="list-item" style="--c:${catColor(key(x))}"><span class="sw"></span><div class="li-main"><b>${esc(label(x))}</b>${sub(x) ? `<small>${esc(sub(x))}</small>` : ''}</div>
+      ${locked(x) ? `<span class="badge">${icon('shield').replace('<svg', '<svg width="12" height="12"')} locked</span>` : `<button type="button" class="btn icon ghost" data-ed="${i}" aria-label="${t('edit')} ${esc(label(x))}">${icon('edit')}</button>${x.builtin ? '' : `<button type="button" class="btn icon ghost" data-rm="${i}" aria-label="${t('delete')} ${esc(label(x))}" style="color:var(--bad)">${icon('trash')}</button>`}`}</div>`).join('')}</div>`;
+  box.querySelectorAll('[data-lt]').forEach((b) => { b.onclick = () => { st.tab = b.dataset.lt; listEditor(box, ctx); }; });
+  box.querySelector('#liAdd').onclick = () => itemForm(ctx, st.tab, null);
+  box.querySelectorAll('[data-ed]').forEach((b) => { b.onclick = () => itemForm(ctx, st.tab, items[+b.dataset.ed]); });
+  box.querySelectorAll('[data-rm]').forEach((b) => {
+    b.onclick = async () => {
+      const it = items[+b.dataset.rm]; const k = key(it);
+      const u = await S.repo.listUsage(st.tab, k);
+      const used = u.workers || u.entries ? ` It is used by ${u.workers ? `${u.workers} worker(s) and ` : ''}${u.entries} saved entr${u.entries === 1 ? 'y' : 'ies'} — those keep the name; it just won't be offered for new entries.` : '';
+      if (!(await confirmBox(`${t('delete')} “${label(it)}”?`, `Remove it from the list.${used}`, t('delete')))) return;
+      try { await S.repo.removeListItem(st.tab, k); toast('Removed', 'good'); } catch (e) { toast(e.message, 'bad'); }
+    };
+  });
+}
+
+async function itemForm(ctx, kind, item) {
+  const { S } = ctx;
+  const editing = item !== null;
+  const oldKey = editing ? Repo.keyOf(kind, item) : null;
+  const usage = editing ? await S.repo.listUsage(kind, oldKey) : { workers: 0, entries: 0 };
+  const builtin = item?.builtin;
+  let body = '';
+  if (kind === 'categories') body = field(t('itemName') + ' *', `<input name="name" value="${esc(item?.name || '')}" required maxlength="40">`) + field(t('department'), `<select name="department">${opt('', '—', item?.department)}${S.settings.departments.map((d) => opt(d, d, item?.department)).join('')}</select>`);
+  else if (kind === 'statuses') body = field('Code (1–4 letters) *', `<input name="code" value="${esc(item?.code || '')}" maxlength="4" ${builtin ? 'readonly' : ''} style="text-transform:uppercase">`) + field('Label *', `<input name="label" value="${esc(item?.label || '')}" maxlength="30">`) + field('Counts as days', `<select name="value">${[['1', 'Full day (1)'], ['0.5', 'Half day (0.5)'], ['0', 'Not a work day (0)']].map(([v, l]) => opt(v, l, String(item?.value ?? 1))).join('')}</select>`);
+  else body = field(t('itemName') + ' *', `<input name="name" value="${esc(item || '')}" required maxlength="40">`);
+  const showPast = editing && usage.entries > 0;
+  modal({
+    title: editing ? `${t('edit')} · ${Repo.keyOf(kind, item)}` : t('addNew'),
+    body: `<div class="form">${body}</div>
+      ${editing && (usage.workers || usage.entries) ? `<div class="banner" style="margin-top:14px">${t('usedIn')}: ${usage.workers ? `${usage.workers} worker(s), ` : ''}${usage.entries} saved entr${usage.entries === 1 ? 'y' : 'ies'}.${usage.workers ? ' Workers’ rates are updated automatically when you rename.' : ''}</div>` : ''}
+      ${showPast ? `<label class="check-row"><input type="checkbox" name="past" checked> ${t('renamePast')} (${usage.entries})</label><p class="hint">Only the name changes — quantities, rates and amounts stay exactly the same. The change is written to the audit log.</p>` : ''}`,
+    onSubmit: async (f) => {
+      let next;
+      if (kind === 'categories') next = { name: f.name.value, department: f.department.value };
+      else if (kind === 'statuses') next = { code: f.code.value, label: f.label.value, value: f.value.value };
+      else next = f.name.value;
+      const r = await S.repo.saveListItem(kind, oldKey, next, { updatePast: f.past ? f.past.checked : false });
+      toast(r.renamed ? `Renamed${r.changedPast ? ` · ${r.changedPast} past entries updated` : ''}` : editing ? 'Saved' : 'Added', 'good');
+    },
+  });
 }

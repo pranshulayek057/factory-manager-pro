@@ -3,7 +3,8 @@ import { LocalStore, COLLECTIONS, NS } from './db.js';
 import { Repo } from './repo.js';
 import { debounce, esc, isoDate } from './util.js';
 import { t, setLang, getLang } from './i18n.js';
-import { icon, $, toast, destroyCharts, modal } from './dom.js';
+import { icon, $, toast, destroyCharts, modal, countUp } from './dom.js';
+import { installGlobalFeedback, fx, prefs } from './feedback.js';
 import { VIEWS } from './views.js';
 import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
@@ -24,7 +25,8 @@ const route = () => { const r = (location.hash || '#/overview').slice(2).split('
 const ls = { get: (k, d = null) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
 
 // ---------------------------------------------------------------- themes
-const ACCENTS = { royal: '#4f46e5', emerald: '#059669', saffron: '#ea580c', rose: '#e11d48', ocean: '#0891b2' };
+const ACCENTS = { royal: '#4f46e5', emerald: '#059669', saffron: '#ea580c', rose: '#e11d48', ocean: '#0891b2', sunset: '#f97316', aurora: '#14b8a6', grape: '#8b5cf6', forest: '#16a34a', midnight: '#2563eb' };
+const ACCENT2 = { royal: '#7c3aed', emerald: '#0d9488', saffron: '#e11d48', rose: '#c026d3', ocean: '#0891b2', sunset: '#ec4899', aurora: '#8b5cf6', grape: '#d946ef', forest: '#84cc16', midnight: '#06b6d4' };
 export const theme = {
   mode: () => ls.get('fmp.mode', 'system'),
   accent: () => (ACCENTS[ls.get('fmp.accent')] ? ls.get('fmp.accent') : 'royal'),
@@ -41,7 +43,7 @@ export const theme = {
     const go = () => { theme.apply(); renderShell(); renderView(false); };
     if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(go); else go();
   },
-  ACCENTS,
+  ACCENTS, ACCENT2,
 };
 theme.apply();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (theme.mode() === 'system') { theme.apply(); renderView(false); } });
@@ -121,7 +123,7 @@ const sidebarHtml = (cur) => `<aside class="sidebar" aria-label="${esc(t('menu')
 
 function renderShell() {
   const cur = route();
-  document.getElementById('root').innerHTML = `<a class="skip" href="#view">Skip to content</a>
+  document.getElementById('root').innerHTML = `<div class="mesh" aria-hidden="true"><i></i><i></i><i></i></div><a class="skip" href="#view">Skip to content</a>
   <div class="app ${ls.get('fmp.collapsed') === '1' ? 'collapsed' : ''}" id="app">
     ${sidebarHtml(cur)}
     <div class="main">
@@ -173,6 +175,9 @@ function openQuickAdd() {
     ['att', 'calendar', t('markAttendance')], ['prod', 'box', t('addProduction')], ['pay', 'wallet', t('recordPayment')],
     ['exp', 'receipt', `${t('addExpense')} · ${t('factoryExpenses')}`], ['pers', 'user', t('addPersonal')], ['wrk', 'users', t('addWorker')],
   ];
+  $('#fab')?.classList.add('open');
+  const obs = new MutationObserver(() => { if (!document.querySelector('.modal-bg')) { $('#fab')?.classList.remove('open'); obs.disconnect(); } });
+  setTimeout(() => obs.observe(document.body, { childList: true }), 0);
   const m = modal({ title: t('quickAdd'), body: `<div class="sheet-grid">${items.map(([k, ic, l]) => `<button type="button" data-q="${k}"><span class="q-ico">${icon(ic)}</span>${esc(l)}</button>`).join('')}</div>` });
   m.el.addEventListener('click', (e) => {
     const k = e.target.closest('[data-q]')?.dataset.q; if (!k) return;
@@ -188,24 +193,36 @@ function openQuickAdd() {
   });
 }
 
-const ctx = () => ({ S, store, t, rerender: () => renderView(false), reload: async () => { await loadData(); renderView(false); }, theme, doInstall, canInstall, backupInfo, markBackedUp });
+const ctx = () => ({ S, store, t, fx, prefs, refreshShell: async () => { await loadData(); renderShell(); renderView(false); }, rerender: () => renderView(false), reload: async () => { await loadData(); renderView(false); }, theme, doInstall, canInstall, backupInfo, markBackedUp });
 
 const CRUMB = { overview: () => new Date().toLocaleDateString(getLang() === 'hi' ? 'hi-IN' : 'en-IN', innerWidth < 600 ? { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) };
+const ORDER = ['overview', 'attendance', 'production', 'payments', 'factoryExpenses', 'personalExpenses', 'reports', 'workers', 'settings'];
+let lastRoute = null;
 export function renderView(animate = true) {
   if (!S.repo) return;
   S.dirty = false;
   const k = route();
+  const dir = lastRoute && lastRoute !== k ? (ORDER.indexOf(k) > ORDER.indexOf(lastRoute) ? 'from-right' : 'from-left') : '';
+  lastRoute = k;
   document.querySelectorAll('.nav a, .bottomnav a').forEach((a) => a.classList.toggle('active', a.dataset.k === k));
   const title = $('#pageTitle'); if (title) title.textContent = t(k);
   const crumb = $('#crumb'); if (crumb) crumb.textContent = CRUMB[k] ? CRUMB[k]() : (S.settings?.factoryName || 'Factory Manager Pro');
   document.title = `${t(k)} · Factory Manager Pro`;
   destroyCharts();
   const v = $('#view'); if (!v) return;
+  if (!animate) v.classList.remove('view-enter', 'from-right', 'from-left'); // data refresh: no replayed entrance animation
   try {
     VIEWS[ROUTES[k]].render(v, ctx());
     if (!window.__fmpReady) window.__fmpReady = Math.round(performance.now());
   } catch (e) { console.error(e); v.innerHTML = `<div class="banner bad">Display error: ${esc(e.message)}</div>`; }
-  if (animate) { v.classList.remove('view-enter'); void v.offsetWidth; v.classList.add('view-enter'); }
+  if (animate) {
+    v.classList.remove('view-enter', 'from-right', 'from-left'); void v.offsetWidth; v.classList.add('view-enter'); if (dir) v.classList.add(dir);
+    countUp(v);
+  }
+  if (/[?&]add=expense/.test(location.hash)) {
+    const amt = document.getElementById('trkAmount');
+    if (amt) { amt.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => amt.focus(), 350); history.replaceState(null, '', '#/overview'); }
+  }
 }
 
 window.addEventListener('hashchange', () => { renderView(true); $('#view')?.focus({ preventScroll: true }); window.scrollTo({ top: 0 }); });
@@ -221,6 +238,7 @@ async function boot() {
     return;
   }
   S.deviceId = await store.deviceId();
+  installGlobalFeedback();
   S.repo = new Repo(store, S.ns, { actor: 'owner', deviceId: S.deviceId });
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {

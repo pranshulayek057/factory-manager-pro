@@ -69,4 +69,4 @@ export function tablePdf(title, subtitle, headers, rows, factory = '') {
 export const today = () => isoDate();
 export const nameOf = (S, id) => { const w = S.workerMap[id]; return w ? `${w.code} · ${w.name}` : '—'; };
 const KICON = { good: 'check', bad: 'alert', warn: 'clock', accent: 'rupee', info: 'cash' };
-export const kpi = (label, value, sub = '', cls = '', ic = '') => `<div class="kpi ${cls}"><div class="k-top"><span class="k-ico">${icon(ic || KICON[cls] || 'chart')}</span><div class="label">${esc(label)}</div></div><div class="value">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
+export const kpi = (label, value, sub = '', cls = '', ic = '') => `<div class="kpi ${cls}"><div class="k-top"><span class="k-ico">${icon(ic || KICON[cls] || 'chart')}</span><div class="label">${esc(label)}</div></div><div class="value" data-count>${value}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;

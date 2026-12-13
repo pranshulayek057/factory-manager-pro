@@ -1,84 +1,54 @@
-# Factory Manager Pro v2
+# Factory Manager Pro 2.1
 
-Offline Progressive Web App for small garment factory owners, covering:
-- workers and their piece rates
-- attendance
-- piece-rate production
-- worker payments and advances, with an automatically linked factory expense
-- personal expenses (kept separate)
-- a physical cash vs Bank/UPI cashbook
-- PDF/PNG/JPG receipts
+A colourful, offline app for garment factory owners. It covers workers, attendance, piece-rate production, worker payments with receipts, factory and personal expenses, and a cashbook. It works on Android, iPhone and Windows/Mac, in English or हिन्दी.
 
-It works on Android phones, iPhones and Windows/Mac PCs, in English or हिन्दी, with 5 colour themes in light, dark or auto mode.
-
-**No login.** All data is stored **on the device** in the browser's IndexedDB. Nothing is sent anywhere. To move data between phone and PC, or to keep it safe, use **Settings → Export JSON backup** and **Restore / merge backup**.
-
-**Running cost: ₹0.** It's a static website on GitHub Pages. All fonts and libraries are bundled, so it runs fully in Airplane Mode.
+**No login.** All data is saved on the device. **₹0 cost**, and it works with no internet once opened.
 
 ![PC dashboard](./pc-dashboard.png)
 
----
+## What's new in 2.1
+- **Expense tracker on the home screen:** type an amount, tap a category and payment mode, then Save, for both factory and personal spending. It shows today / week / month totals, a 7-day chart, where the money went, and the latest expenses.
+- **"Add expense" shortcut:** long-press the installed app icon → *Add expense* opens the tracker ready to type.
+- **Edit every list:** Settings → *Customise lists* lets you add, rename or delete work categories, departments, units, attendance statuses, and factory/personal expense categories.
+  - Renaming updates workers' rates automatically and, if you tick the box, past entries too. Amounts never change.
+- **10 colour themes** (Royal, Emerald, Saffron, Rose, Ocean, Sunset, Aurora, Grape, Forest, Midnight) × Light / Dark / Auto.
+- **Animations:** a moving colour background, cards that slide in one by one, numbers that count up, ripple buttons, sliding page changes, and a tick-and-confetti burst when you save.
+- **Sound and vibration:** a soft tick on taps, a chime when saved, a "cash" sound for payments, and a buzz on errors.
+  - Each can be switched off in Settings → *Sound & vibration*. Vibration works on Android phones.
+- **Fixes:** typing could jump into the wrong box if a form opened slowly; saving the factory profile no longer reloads the page; every button is at least 44 px tall.
 
-## 1. Put it on GitHub Pages (step by step)
+## 1. Put it on GitHub Pages
+Everything is in **one flat folder (no subfolders)**:
 
-Everything is in **one flat folder (no subfolders)**, so you can drag it straight into GitHub.
+1. Unzip, then open the `factory-manager-pro` folder.
+2. GitHub → your repository → **Add file → Upload files**.
+3. Press **Ctrl+A** in the folder and drag everything into the upload box. Same-name files are replaced.
+4. Click **Commit changes**. Wait 1–3 minutes, then open your site.
+   - If the old version still shows, close the app or tab and reopen it after a few minutes.
+5. If you're uploading into a fresh repository: **Settings → Pages → Deploy from a branch → main → / (root) → Save**.
 
-1. **Unzip** the zip on your PC. Open the `factory-manager-pro` folder: you'll see 49 files and no subfolders.
-2. On GitHub, open your repository **factory-manager-pro**.
-3. **Delete the old files first** (old file names like `styles.css` would otherwise stay behind). The fastest way:
-   1. **Settings → General** → rename the repository to `factory-manager-pro-old` → **Rename**.
-   2. **+ (top right) → New repository** → name `factory-manager-pro` → **Public** → **Create repository**.
-4. On the new repository, click **uploading an existing file** (or **Add file → Upload files**).
-5. In the unzipped folder press **Ctrl+A** to select all 49 files, drag them into the upload box, and wait until every file shows in the list.
-6. Click **Commit changes**.
-7. **Settings → Pages** → Source **Deploy from a branch** → Branch **main**, folder **/ (root)** → **Save**.
-8. After 1–3 minutes open **https://pranshulayek057.github.io/factory-manager-pro/**
-   - If the old app still appears, close all its tabs and reopen. GitHub can take up to 10 minutes to show changes.
-9. Click **Install app** (PC and Android) — the button disappears once it's installed. On iPhone: Safari → Share → **Add to Home Screen**.
-
-**Updating later:** upload the changed files (same names) and change `VERSION` in `sw.js` (e.g. `fmp-v2.0.2`) so installed apps refresh.
+**Updating later:** upload the changed files and change `VERSION` in `sw.js` (e.g. `fmp-v2.1.1`) so installed apps refresh.
 
 ## 2. Daily use
-
 | Task | Where |
 |---|---|
-| Set factory name, address, phone, logo (shown on receipts) | Settings → Factory profile |
-| Add workers, departments, piece rates per category | Workers → Add worker |
-| Attendance for everyone in 2 taps | Attendance → *Mark all P* → change exceptions → Save |
-| Production (rate auto-fills, total is calculated) | Production → Add production, or the **+** button on phones |
-| Pay a worker / advance → receipt | Payments → Payment → receipt opens (PDF, PNG, JPG, Print, WhatsApp, Share) |
-| Other factory expenses | Factory Expenses → Add expense |
-| Own household spending (kept separate) | Personal Expenses |
-| Cash in hand vs expected; Cash vs Bank/UPI | Reports & Cashbook |
-| Theme, colour, language, backup, install | Settings |
+| Add an expense fast | Home → **Expense tracker** (or the **+** button → Add expense) |
+| Attendance | Attendance → *Mark all P* → change exceptions → Save |
+| Production | Production → Add production (rate fills in automatically) |
+| Pay a worker → receipt | Payments → Payment → PDF / PNG / Print / WhatsApp / Share |
+| Change categories, departments, units, statuses | Settings → **Customise lists** → ✎ edit / 🗑 delete / + Add new |
+| Colour theme, dark mode, language, sound, vibration | Settings → Appearance |
+| Backup / move data to another phone or PC | Settings → Export JSON backup → Restore / merge backup on the other device |
 
-**Accounting basis.** A worker payment or advance automatically creates **one** linked "Labour / Worker Payment" factory expense (cash basis). Editing or reversing the payment updates that expense, so nothing is counted twice. Unpaid earnings appear only as **Outstanding payables** (a liability). Receipts save their figures when the payment is recorded, so a re-downloaded receipt always matches the one you gave the worker.
+**Accounting basis.** A worker payment automatically creates **one** linked "Labour / Worker Payment" factory expense. Editing or reversing the payment updates that expense, so nothing is counted twice. Unpaid earnings show as **Outstanding payables**. Receipts save their figures when the payment is recorded, so a re-download always matches the one you gave the worker.
 
-## 3. Keeping your data safe (important — no cloud)
+## 3. Keep your data safe
+- Export a backup every week (the top bar shows **Backup due** after 7 days). Keep the file in Google Drive, WhatsApp or email.
+- A new or reset phone: install the app → Settings → **Restore / merge backup**. Restoring twice never makes duplicates.
+- Never clear browser "site data" for github.io — that deletes the app's data.
 
-- **Back up weekly:** Settings → **Export JSON backup**. Keep the file in Google Drive, WhatsApp it to yourself, email it, or put it on a pen drive. The top bar shows **Backup due** after 7 days without a backup.
-- **Phone lost or reset:** install the app on the new phone → Settings → **Restore / merge backup** → choose your latest backup file.
-- **Use on both phone and PC:** export on one device and restore on the other. Restoring **merges**: newer entries win, nothing is deleted, and restoring the same file twice creates no duplicates.
-- **Don't** clear browser data or site data for github.io — that deletes the app's data. Installing the app also helps protect its storage.
-- **Erase all data** (Settings → About) needs you to type `ERASE`. Download a backup first.
-
-## 4. What's in the folder
-
-| Files | Purpose |
-|---|---|
-| `index.html`, `manifest.json`, `sw.js` | App page, install details, offline support |
-| `app.css`, `theme-boot.js` | Design, themes and animations |
-| `app.js`, `views.js`, `overview.js`, `workers.js`, `attendance.js`, `production.js`, `payments.js`, `expenses.js`, `personal.js`, `reports.js`, `settings.js`, `common.js` | Screens |
-| `db.js`, `repo.js`, `calc.js`, `money.js`, `backup.js`, `util.js` | Data storage and accounting rules |
-| `dom.js`, `i18n.js`, `receipts.js` | UI helpers, English/Hindi, receipts |
-| `chart.umd.min.js`, `jspdf.umd.min.js` | Charts and PDF (bundled, work offline) |
-| `*.woff2` | Fonts (bundled, work offline) |
-| `icon-*.png`, `apple-touch-icon.png`, `maskable-512x512.png`, `screenshot-*.png` | App icons and install-dialog pictures |
-| `pc-dashboard.png`, `phone-*.png`, `*.md`, `LICENSE*` | Documentation only |
-
-## 5. Tests
-
-The automated tests (23 logic tests and 27 browser checks, all passing) are kept out of this upload folder so it stays simple. Results are in [`QA_REPORT.md`](./QA_REPORT.md); limitations are in [`KNOWN_LIMITATIONS.md`](./KNOWN_LIMITATIONS.md).
+## 4. Tests
+24 logic tests and 32 browser checks, all passing (see `QA_REPORT.md`). Known limitations are in `KNOWN_LIMITATIONS.md`.
 
 ## Licences
-App code: MIT. Bundled: Chart.js (MIT), jsPDF (MIT), Inter / Plus Jakarta Sans / Noto Sans Devanagari (SIL Open Font License, see `the `LICENSE-*` files).
+App: MIT. Bundled: Chart.js and jsPDF (MIT); Inter, Plus Jakarta Sans and Noto Sans Devanagari fonts (SIL OFL, see `LICENSE-*`).

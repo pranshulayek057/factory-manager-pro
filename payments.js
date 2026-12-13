@@ -4,6 +4,7 @@ import { esc, uuid } from './util.js';
 import { t } from './i18n.js';
 import { modal, toast, opt, field, icon, emptyState, chart, palette, askReason, avatar } from './dom.js';
 import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, workerOptions, csvButton, bindCsv, kpi, today, nameOf, modeBadge } from './common.js';
+import { celebrate } from './tracker.js';
 import { receiptModel, receiptCanvas, downloadReceipt, printReceipt, shareWhatsApp, shareNative } from './receipts.js';
 
 export function render(v, ctx) {
@@ -138,7 +139,7 @@ export function paymentForm(ctx, { workerId = '' } = {}) {
       if (!Number.isFinite(amountPaise)) throw new Error('Enter a valid amount');
       if (f.periodFrom.value && f.periodTo.value && f.periodFrom.value > f.periodTo.value) throw new Error('Work period “from” is after “to”');
       const p = await S.repo.recordPayment({ txnId, workerId: f.workerId.value, type: f.type.value, date: f.date.value, amountPaise, mode: f.mode.value, periodFrom: f.periodFrom.value, periodTo: f.periodTo.value, notes: f.notes.value });
-      toast(`${t(p.type)} saved · ${p.receiptNo}`, 'good');
+      celebrate(); toast(`${t(p.type)} saved · ${p.receiptNo}`, 'money');
       setTimeout(() => receiptModal(ctx, p), 50);
     },
   });

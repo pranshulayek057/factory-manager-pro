@@ -48,8 +48,8 @@ export function workerForm(ctx, w = null) {
   modal({
     title: w ? `${t('editWorker')} · ${w.code}` : t('addWorker'), wide: true,
     body: `<div class="form">
-      ${field(t('workerId'), `<input name="code" value="${esc(w?.code || '')}" placeholder="Auto (WRK-001…)">`)}
       ${field(t('name') + ' *', `<input name="name" required value="${esc(w?.name || '')}" autocomplete="off">`)}
+      ${field(t('workerId'), `<input name="code" value="${esc(w?.code || '')}" placeholder="Auto (WRK-001…)">`)}
       ${field(t('mobile'), `<input name="mobile" inputmode="tel" maxlength="13" value="${esc(w?.mobile || '')}">`)}
       ${field(t('joiningDate') + ' *', `<input type="date" name="joiningDate" required value="${esc(w?.joiningDate || today())}">`)}
       ${field(t('department'), `<select name="department">${s.departments.map((d) => opt(d, d, w?.department)).join('')}</select>`)}
