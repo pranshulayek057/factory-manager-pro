@@ -3,6 +3,7 @@ import { toPaise, fromPaise, fmtQty, lineTotalPaise } from './money.js';
 import { esc } from './util.js';
 import { t } from './i18n.js';
 import { modal, toast, opt, field, icon, emptyState, chart, palette, askReason } from './dom.js';
+import { itemForm } from './lists.js';
 import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, workerOptions, csvButton, bindCsv, kpi, today, nameOf } from './common.js';
 
 export function render(v, ctx) {
@@ -87,7 +88,7 @@ export function productionForm(ctx, p = null) {
     <div class="form">
       ${field(t('worker') + ' *', `<select name="workerId" required ${editing ? 'disabled' : ''}>${opt('', t('selectWorker'))}${workerOptions(S.data.workers, p?.workerId || S.ui.production?.workerId, { activeOnly: !editing })}</select>`)}
       ${field(t('date') + ' *', `<input type="date" name="date" required value="${p?.date || today()}">`)}
-      ${field(t('category') + ' *', `<select name="category" required></select>`)}
+      ${field(t('category') + ' *', `<div class="sel-add"><select name="category" required></select><button type="button" class="btn icon soft" data-newcat aria-label="${t('newCategory')}" title="${t('newCategory')}">${icon('plus')}</button></div>`)}
       ${field(t('department'), `<select name="department">${s.departments.map((d) => opt(d, d, p?.department)).join('')}</select>`)}
       ${field(t('qty') + ' *', `<input name="qty" inputmode="decimal" required value="${p?.qty ?? ''}">`)}
       ${field(t('unit'), `<select name="unit">${s.units.map((u) => opt(u, u, p?.unit || 'pieces')).join('')}</select>`)}
@@ -118,6 +119,10 @@ export function productionForm(ctx, p = null) {
       };
       const calc = () => { const tot = lineTotalPaise(Number(f.qty.value), toPaise(f.rate.value)); f.querySelector('#calcTotal').textContent = Number.isFinite(tot) ? money(tot) : '—'; };
       fillCats(p?.category); if (!editing) autoRate(); calc();
+      f.querySelector('[data-newcat]').onclick = () => itemForm(ctx, 'categories', null, (name) => {
+        if (!s.categories.some((c) => c.name === name)) s.categories.push({ name, department: f.department.value });
+        fillCats(name); autoRate(); calc();
+      });
       f.workerId.addEventListener('change', () => { fillCats(''); autoRate(); calc(); });
       f.category.addEventListener('change', () => { autoRate(); calc(); });
       f.qty.addEventListener('input', calc); f.rate.addEventListener('input', calc);

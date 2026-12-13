@@ -5,6 +5,9 @@ import { debounce, esc, isoDate } from './util.js';
 import { t, setLang, getLang } from './i18n.js';
 import { icon, $, toast, destroyCharts, modal, countUp } from './dom.js';
 import { installGlobalFeedback, fx, prefs } from './feedback.js';
+import { Lock, showLockScreen } from './lock.js';
+
+export const APP_VERSION = '2.2.0';
 import { VIEWS } from './views.js';
 import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
@@ -103,8 +106,8 @@ function renderStatus() {
     chip.setAttribute('aria-label', label);
   }
   document.querySelectorAll('[data-sidecard]').forEach((el) => {
-    el.innerHTML = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">${icon(b.due ? 'alert' : 'shield').replace('<svg', '<svg width="16" height="16"')}<b>${esc(b.due ? t('backupDue') : t('savedOnDevice'))}</b></div>
-      ${b.last ? `${t('backedUp')}: ${esc(new Date(b.last).toLocaleDateString('en-IN'))}` : t('backupNever')}`;
+    el.innerHTML = `<div style="display:flex;align-items:center;gap:8px">${icon(b.due ? 'alert' : 'shield').replace('<svg', '<svg width="16" height="16"')}<b>${esc(b.due ? t('backupDue') : t('savedOnDevice'))}</b></div>
+      <div class="side-sub">${b.last ? `${t('backedUp')}: ${esc(new Date(b.last).toLocaleDateString('en-IN'))}` : t('backupNever')}</div>`;
   });
 }
 
@@ -116,8 +119,11 @@ const sidebarHtml = (cur) => `<aside class="sidebar" aria-label="${esc(t('menu')
     <nav class="nav">${navHtml(cur)}</nav>
     <div class="side-foot">
       <div class="side-card" data-sidecard></div>
-      <button class="side-btn install ${canInstall() ? '' : 'hidden'}" data-install type="button">${icon('install')}<span>${esc(t('install'))}</span></button>
-      <button class="side-btn collapse-btn hide-mobile" type="button" aria-label="${esc(t('collapse'))}">${icon('menu')}<span>${esc(t('collapse'))}</span></button>
+      <div class="side-row">
+        <button class="side-btn install ${canInstall() ? '' : 'hidden'}" data-install type="button">${icon('install')}<span>${esc(t('install'))}</span></button>
+        <button class="side-btn collapse-btn hide-mobile" type="button" aria-label="${esc(t('collapse'))}" title="${esc(t('collapse'))}">${icon('menu')}</button>
+      </div>
+      <div class="side-ver">v${APP_VERSION}</div>
     </div>
   </aside>`;
 
@@ -133,6 +139,7 @@ function renderShell() {
         <div class="top-actions">
           <button class="chip install ${canInstall() ? '' : 'hidden'}" data-install type="button" aria-label="${esc(t('install'))}">${icon('install')}<span class="lbl">${esc(t('install'))}</span></button>
           <button class="chip" id="statusChip" type="button"></button>
+          <button class="btn icon ghost ${S.lockOn ? '' : 'hidden'}" id="lockBtn" aria-label="${esc(t('lockNow'))}" title="${esc(t('lockNow'))}">${icon('lock')}</button>
           <button class="btn icon ghost" id="langBtn" aria-label="${esc(t('language'))}" title="English / हिन्दी">${icon('globe')}</button>
           <button class="btn icon ghost" id="themeBtn" aria-label="${esc(t('theme'))}">${icon(theme.resolved() === 'dark' ? 'sun' : 'moon')}</button>
         </div>
@@ -151,6 +158,7 @@ function renderShell() {
   $('#themeBtn').onclick = () => theme.set({ mode: theme.resolved() === 'dark' ? 'light' : 'dark' });
   $('#statusChip').onclick = () => { location.hash = '#/settings'; };
   $('#fab').onclick = openQuickAdd;
+  $('#lockBtn').onclick = () => lockApp();
   renderStatus();
 }
 function bindShell(root) {
@@ -193,7 +201,7 @@ function openQuickAdd() {
   });
 }
 
-const ctx = () => ({ S, store, t, fx, prefs, refreshShell: async () => { await loadData(); renderShell(); renderView(false); }, rerender: () => renderView(false), reload: async () => { await loadData(); renderView(false); }, theme, doInstall, canInstall, backupInfo, markBackedUp });
+const ctx = () => ({ S, store, t, fx, prefs, APP_VERSION, lockApp: () => lockApp(), refreshLock: () => refreshLockState(), checkForUpdate: () => checkForUpdate(), refreshShell: async () => { await loadData(); renderShell(); renderView(false); }, rerender: () => renderView(false), reload: async () => { await loadData(); renderView(false); }, theme, doInstall, canInstall, backupInfo, markBackedUp });
 
 const CRUMB = { overview: () => new Date().toLocaleDateString(getLang() === 'hi' ? 'hi-IN' : 'en-IN', innerWidth < 600 ? { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) };
 const ORDER = ['overview', 'attendance', 'production', 'payments', 'factoryExpenses', 'personalExpenses', 'reports', 'workers', 'settings'];
@@ -229,6 +237,81 @@ window.addEventListener('hashchange', () => { renderView(true); $('#view')?.focu
 window.addEventListener('scroll', () => $('#topbar')?.classList.toggle('scrolled', window.scrollY > 4), { passive: true });
 new MutationObserver(() => { if (S.dirty && !document.querySelector('.modal-bg')) { renderView(false); renderStatus(); } }).observe(document.body, { childList: true });
 
+// ---------------------------------------------------------------- PIN lock
+S.locked = false; S.lockOn = false;
+let lastActive = Date.now(); let hiddenAt = 0;
+async function refreshLockState() {
+  const cfg = await Lock.config(store);
+  S.lockOn = Boolean(cfg?.enabled); S.autoLock = cfg?.autoLock ?? 1;
+  document.getElementById('lockBtn')?.classList.toggle('hidden', !S.lockOn);
+}
+export async function lockApp() {
+  if (!S.lockOn || S.locked) return;
+  S.locked = true;
+  await showLockScreen({ store, factoryName: S.settings?.factoryName, logo: S.settings?.logo, onErase: eraseFromLock });
+  S.locked = false; lastActive = Date.now();
+}
+async function eraseFromLock() {
+  await store.eraseAll(S.ns); await Lock.disable(store);
+  try { localStorage.removeItem('fmp.lastBackup'); } catch { /* */ }
+  location.reload();
+}
+['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { lastActive = Date.now(); }, { passive: true }));
+setInterval(() => { if (S.lockOn && !S.locked && S.autoLock > 0 && Date.now() - lastActive > S.autoLock * 60000) lockApp(); }, 10000);
+document.addEventListener('visibilitychange', () => {
+  if (!S.lockOn) return;
+  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); if (S.autoLock === 0) lockApp(); }
+  else if (hiddenAt && Date.now() - hiddenAt >= S.autoLock * 60000) lockApp();
+});
+
+// ---------------------------------------------------------------- auto-update
+let hadController = Boolean(navigator.serviceWorker?.controller);
+const isBusy = () => Boolean(document.querySelector('.modal-bg')) || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && document.activeElement.value);
+let pendingWorker = null;
+function reloadForUpdate() { try { sessionStorage.setItem('fmp.justUpdated', '1'); } catch { /* */ } location.reload(); }
+function showUpdateBar() {
+  if (document.getElementById('updateBar')) return;
+  const bar = document.createElement('div'); bar.id = 'updateBar'; bar.className = 'update-bar'; bar.setAttribute('role', 'status');
+  bar.innerHTML = `<span>✨ ${esc(t('newVersion'))}</span><button class="btn sm white" type="button">${icon('refresh')} ${esc(t('reloadApp'))}</button>`;
+  bar.querySelector('button').onclick = () => { bar.dataset.clicked = '1'; if (pendingWorker) pendingWorker.postMessage('SKIP_WAITING'); else reloadForUpdate(); };
+  document.body.appendChild(bar);
+}
+/** A new version finished downloading: switch now if the user is free, otherwise offer a Reload button. */
+function promote(worker) {
+  pendingWorker = worker;
+  if (isBusy()) { showUpdateBar(); return; }
+  toast(`✨ ${t('newVersion')} — ${t('reloadApp').toLowerCase()}…`);
+  setTimeout(() => worker.postMessage('SKIP_WAITING'), 900);
+}
+function applyUpdate() { // the new version is now in control
+  if (isBusy() && !document.getElementById('updateBar')?.dataset.clicked) { pendingWorker = null; showUpdateBar(); return; }
+  reloadForUpdate();
+}
+export async function checkForUpdate() {
+  const reg = S.swReg || (await navigator.serviceWorker?.getRegistration());
+  if (!reg) return 'unsupported';
+  await reg.update().catch(() => {});
+  if (reg.installing || reg.waiting) return 'updating';
+  await new Promise((r) => setTimeout(r, 1500));
+  return reg.installing || reg.waiting ? 'updating' : 'latest';
+}
+function setupUpdates() {
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+    S.swReg = reg;
+    const watch = (w) => w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) promote(w); });
+    reg.addEventListener('updatefound', () => watch(reg.installing));
+    if (reg.waiting && navigator.serviceWorker.controller) promote(reg.waiting);
+    setInterval(() => reg.update().catch(() => {}), 30 * 60000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    window.addEventListener('online', () => reg.update().catch(() => {}));
+  }).catch((e) => console.warn('Service worker not registered', e));
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) { hadController = true; return; } // first install, not an update
+    applyUpdate();
+  });
+}
+
 // ---------------------------------------------------------------- boot
 async function boot() {
   try {
@@ -241,17 +324,17 @@ async function boot() {
   installGlobalFeedback();
   S.repo = new Repo(store, S.ns, { actor: 'owner', deviceId: S.deviceId });
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('./sw.js').then((reg) => {
-      reg.addEventListener('updatefound', () => {
-        const nw = reg.installing;
-        nw?.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) toast('New version ready — close and reopen the app to update.'); });
-      });
-    }).catch((e) => console.warn('Service worker not registered', e));
+  setupUpdates();
+  await refreshLockState();
+  if (S.lockOn) {
+    S.settings = await S.repo.settings();
+    document.getElementById('root').innerHTML = '';
+    await lockApp();
   }
   await loadData();
   renderShell();
   renderView(true);
+  try { if (sessionStorage.getItem('fmp.justUpdated')) { sessionStorage.removeItem('fmp.justUpdated'); setTimeout(() => toast(`${t('updated')} · v${APP_VERSION} ✨`, 'good'), 600); } } catch { /* */ }
   S.today = isoDate();
   // Midnight rollover: refresh "today" figures if the app stays open
   setInterval(() => { if (isoDate() !== S.today) { S.today = isoDate(); renderView(false); } }, 60000);

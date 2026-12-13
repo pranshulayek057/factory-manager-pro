@@ -3,6 +3,7 @@ import { toPaise, fromPaise } from './money.js';
 import { esc } from './util.js';
 import { t } from './i18n.js';
 import { modal, toast, opt, field, icon, emptyState, chart, palette, askReason } from './dom.js';
+import { itemForm } from './lists.js';
 import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvButton, bindCsv, kpi, today, modeBadge } from './common.js';
 
 export function render(v, ctx) {
@@ -52,12 +53,13 @@ export function expenseForm(ctx, e = null) {
     title: e ? `${t('edit')} · ${t('factoryExpenses')}` : t('addExpense'),
     body: `<div class="form">
       ${field(t('date') + ' *', `<input type="date" name="date" required value="${e?.date || today()}">`)}
-      ${field(t('category') + ' *', `<select name="category">${S.settings.factoryExpenseCategories.filter((c) => c !== C.LABOUR_CATEGORY).map((c) => opt(c, c, e?.category)).join('')}</select>`)}
+      ${field(t('category') + ' *', `<div class="sel-add"><select name="category">${S.settings.factoryExpenseCategories.filter((c) => c !== C.LABOUR_CATEGORY).map((c) => opt(c, c, e?.category)).join('')}</select><button type="button" class="btn icon soft" data-newcat aria-label="${t('newCategory')}" title="${t('newCategory')}">${icon('plus')}</button></div>`)}
       ${field(t('amount') + ' (₹) *', `<input name="amount" inputmode="decimal" required value="${e ? fromPaise(e.amountPaise) : ''}">`)}
       ${field(t('mode') + ' *', `<select name="mode">${C.PAYMENT_MODES.map((m) => opt(m, m, e?.mode)).join('')}</select>`)}
       ${field(t('vendor'), `<input name="vendor" value="${esc(e?.vendor || '')}">`, 'full')}
       ${field(t('notes'), `<textarea name="notes">${esc(e?.notes || '')}</textarea>`, 'full')}
       <p class="hint full">Worker payments are added here automatically from the Payments screen — don’t enter them twice.</p></div>`,
+    onOpen: (f) => { f.querySelector('[data-newcat]').onclick = () => itemForm(ctx, 'fcats', null, (name) => { f.category.insertAdjacentHTML('beforeend', opt(name, name)); f.category.value = name; }); },
     onSubmit: async (f) => {
       const amountPaise = toPaise(f.amount.value); if (!Number.isFinite(amountPaise)) throw new Error('Enter a valid amount');
       await S.repo.saveFactoryExpense({ id: e?.id, date: f.date.value, category: f.category.value, amountPaise, mode: f.mode.value, vendor: f.vendor.value, notes: f.notes.value });

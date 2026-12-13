@@ -1,6 +1,6 @@
 // Service worker: precaches the whole app (code, fonts, libraries, icons) so it opens instantly and works in Airplane Mode.
 // VERSION changes on every release; old caches are removed on activate.
-const VERSION = 'fmp-v2.1.0';
+const VERSION = 'fmp-v2.2.0';
 const PRECACHE = [
   './',
   './app.css',
@@ -22,6 +22,8 @@ const PRECACHE = [
   './index.html',
   './inter-latin-wght-normal.woff2',
   './jspdf.umd.min.js',
+  './lists.js',
+  './lock.js',
   './manifest.json',
   './maskable-512x512.png',
   './money.js',
@@ -31,11 +33,13 @@ const PRECACHE = [
   './personal.js',
   './plus-jakarta-sans-latin-wght-normal.woff2',
   './production.js',
+  './quotes.js',
   './receipts.js',
   './repo.js',
   './reports.js',
   './screenshot-narrow.png',
   './screenshot-wide.png',
+  './secure.js',
   './settings.js',
   './theme-boot.js',
   './tracker.js',
@@ -47,6 +51,9 @@ const PRECACHE = [
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
 });
+
+// The app asks a downloaded new version to take over (only when the user is not in the middle of an entry).
+self.addEventListener('message', (e) => { if (e.data === 'SKIP_WAITING') self.skipWaiting(); });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

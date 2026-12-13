@@ -1,8 +1,10 @@
-# QA Test Report — Factory Manager Pro v2.1.0 (no login, on-device)
+# QA Test Report — Factory Manager Pro v2.2.0 (no login, on-device)
 
 Run on 13 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrome via Playwright. Two suites:
-- `tests/core.test.mjs` (Node, real IndexedDB behaviour via `fake-indexeddb`): 24/24 passed.
-- `tests/e2e_qa.py` (Chrome against the real app over HTTP, with service worker): 32/32 checks passed, three full runs in a row.
+- `tests/core.test.mjs` (Node, real IndexedDB behaviour via `fake-indexeddb`): 25/25 passed.
+- `tests/e2e_qa.py` (Chrome against the real app over HTTP, with service worker): 40/40 checks passed, two full runs in a row.
+
+**v2.2 defects found and fixed:** the “Check for updates” button lost its reference to itself after the check (it couldn't re-enable); file-picker text had low contrast in dark mode; the sidebar scrolled on 870 px-tall screens.
 
 **v2.1 defects found and fixed:**
 1. Typing could land in the wrong box when a form opened slowly (the mobile number went into Worker ID in 1 of 8 stress runs). Autofocus now never moves the cursor away from a box you already chose, and never pops up the keyboard on phones.
@@ -56,6 +58,12 @@ Run on 13 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrom
 | 30 | Offline / Airplane Mode | Browser: service worker, manifest, icons, install screenshots; go offline → reload, add entry, chart, PDF | Everything works offline; offline entries survive reloads | PASS |
 | 31 | Home expense tracker + “Add expense” shortcut | Browser | ₹120 factory (Transport, UPI) and ₹75 personal expenses saved from the home screen appear in their lists; the shortcut link opens the tracker with the amount box focused | PASS |
 | 32 | Sound & vibration | Browser (vibration and audio monitored) | Taps and saves produced 4 vibrations and 6 sounds; with both switched off in Settings, a save produced none. **You:** feel the vibration on an Android phone | PASS · MANUAL-ON-DEVICE (feel/hear on phone) |
+| 33 | PIN security (logic) | Node | Only salted PBKDF2-SHA256 hashes stored (PIN never saved); wrong PIN rejected; lock-out 5 tries → 30 s → doubling to 15 min; recovery codes; AES-256 backup encryption with wrong-password rejection | PASS |
+| 34 | Add a category from any form | Browser | “+ New” on home tracker, factory expense form and production form: the new category is saved and selected at once | PASS |
+| 35 | Quotes | Browser | Random quote + emoji on home; tap shows another; Hindi quote in Hindi mode | PASS |
+| 36 | PIN lock | Browser | Set PIN → must confirm saving the recovery code → Lock now hides the app (rest of page inert) → wrong PIN refused → keypad or keyboard unlocks → still locked after reload → “Forgot?” + recovery code sets a new PIN → auto-lock on leaving the app → turn off with current PIN | PASS |
+| 37 | Password-protected backup | Browser | Encrypted file contains no readable names; wrong password refused; right password restores | PASS |
+| 38 | Auto-update | Browser: a copy of the site is served, the app is opened, then a new version is published | Detected → installed → app reloads itself → “Updated to the latest version · v2.2.0 ✨”; old cache removed. While a form is being typed in, it doesn't reload: a “New version ready · Reload app” bar appears instead | PASS |
 
 ## 10-minute check on your own devices
 1. Open the site on your **PC** → click **Install app** → the app opens in its own window → the Install button is gone.

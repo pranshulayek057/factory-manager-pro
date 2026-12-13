@@ -3,6 +3,7 @@ import { toPaise, fromPaise } from './money.js';
 import { esc, localDateTime, weekStart, groupBy } from './util.js';
 import { t } from './i18n.js';
 import { modal, toast, opt, field, icon, emptyState, chart, palette, compressImage, confirmBox } from './dom.js';
+import { itemForm } from './lists.js';
 import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvButton, bindCsv, kpi, modeBadge } from './common.js';
 
 export function render(v, ctx) {
@@ -64,7 +65,7 @@ export function personalForm(ctx, e = null) {
     body: `<div class="form">
       ${field(t('amount') + ' (₹) *', `<input name="amount" inputmode="decimal" required value="${e ? fromPaise(e.amountPaise) : ''}">`)}
       ${field(t('date') + ' *', `<input type="datetime-local" name="date" required value="${esc(e?.date || localDateTime())}">`)}
-      ${field(t('category') + ' *', `<select name="category">${S.settings.personalExpenseCategories.map((c) => opt(c, c, e?.category)).join('')}</select>`)}
+      ${field(t('category') + ' *', `<div class="sel-add"><select name="category">${S.settings.personalExpenseCategories.map((c) => opt(c, c, e?.category)).join('')}</select><button type="button" class="btn icon soft" data-newcat aria-label="${t('newCategory')}" title="${t('newCategory')}">${icon('plus')}</button></div>`)}
       ${field(t('subcategory'), `<input name="subcategory" value="${esc(e?.subcategory || '')}">`)}
       ${field(t('mode') + ' *', `<select name="mode">${C.PAYMENT_MODES.map((m) => opt(m, m, e?.mode)).join('')}</select>`)}
       ${field(t('merchant'), `<input name="merchant" value="${esc(e?.merchant || '')}">`)}
@@ -72,10 +73,10 @@ export function personalForm(ctx, e = null) {
       ${field(t('notes'), `<textarea name="notes">${esc(e?.notes || '')}</textarea>`, 'full')}
       ${field(t('billPhoto'), `<input type="file" name="photo" accept="image/*" capture="environment"><span class="hint">Compressed to a small JPEG and kept on this device + in backups (not uploaded, to stay within the free quota).</span><img id="phPrev" alt="" style="max-width:160px;margin-top:6px;border-radius:6px" hidden>`, 'full')}
     </div>`,
-    onOpen: (f) => f.photo.addEventListener('change', async () => {
+    onOpen: (f) => { f.querySelector('[data-newcat]').onclick = () => itemForm(ctx, 'pcats', null, (name) => { f.category.insertAdjacentHTML('beforeend', opt(name, name)); f.category.value = name; }); f.photo.addEventListener('change', async () => {
       const file = f.photo.files[0]; if (!file) return;
       try { photo = await compressImage(file); const im = f.querySelector('#phPrev'); im.src = photo; im.hidden = false; } catch (err) { toast(err.message, 'bad'); }
-    }),
+    }); },
     onSubmit: async (f) => {
       const amountPaise = toPaise(f.amount.value); if (!Number.isFinite(amountPaise)) throw new Error('Enter a valid amount');
       await S.repo.savePersonalExpense({ id: e?.id, amountPaise, date: f.date.value, category: f.category.value, subcategory: f.subcategory.value, mode: f.mode.value, merchant: f.merchant.value, tags: f.tags.value.split(',').map((x) => x.trim()), notes: f.notes.value }, photo);

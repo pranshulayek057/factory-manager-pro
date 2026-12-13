@@ -8,6 +8,8 @@ import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
 import { expenseForm } from './expenses.js';
 import { trackerHtml, bindTracker } from './tracker.js';
+import { randomQuote } from './quotes.js';
+import { getLang } from './i18n.js';
 
 export function render(v, ctx) {
   const { S } = ctx;
@@ -46,6 +48,7 @@ export function render(v, ctx) {
       <div class="btn-row">${first ? `<a class="btn white" href="#/settings">${icon('gear')} ${esc(t('setupFactory'))}</a><a class="btn" href="#/workers">${icon('users')} ${t('addWorker')}</a>`
         : `<a class="btn white" href="#/attendance">${icon('calendar')} ${t('markAttendance')}</a><button class="btn" type="button" data-q="prod">${icon('box')} ${t('addProduction')}</button>`}</div>
     </section>
+    <div class="quote-card" id="quote" role="button" tabindex="0" title="Tap for another">${quoteInner(randomQuote(getLang()))}</div>
     <div class="quick hide-mobile">
       <a href="#/attendance"><span class="q-ico">${icon('calendar')}</span><span>${t('markAttendance')}<small>${att.length}/${active.length} marked today</small></span></a>
       <a href="#/production" data-q="prod"><span class="q-ico">${icon('box')}</span><span>${t('addProduction')}<small>${fmtQty(prodM.totalQty)} this month</small></span></a>
@@ -81,6 +84,9 @@ export function render(v, ctx) {
     </div>`;
 
   bindTracker(v, ctx);
+  const qc = v.querySelector('#quote');
+  const shuffle = () => { qc.classList.add('swap'); ctx.fx.select(); setTimeout(() => { qc.innerHTML = quoteInner(randomQuote(getLang())); qc.classList.remove('swap'); }, 220); };
+  qc.onclick = shuffle; qc.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); shuffle(); } };
   v.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', (e) => {
     e.preventDefault();
     ({ prod: productionForm, pay: paymentForm, exp: expenseForm })[b.dataset.q](ctx);
@@ -100,5 +106,6 @@ export function render(v, ctx) {
   }
   if (expM.count) chart('ovSplit', { type: 'doughnut', data: { labels: expM.byMode.map((m) => m.key), datasets: [{ data: expM.byMode.map((m) => m.total / 100), backgroundColor: palette() }] }, options: { cutout: '68%' } });
 }
+const quoteInner = (q) => `<span class="q-emoji" aria-hidden="true">${q.emoji}</span><div class="q-text"><small>${esc(t('quoteOfDay'))}</small><p>${esc(q.text)}</p></div>`;
 const CRUMB_DATE = () => new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 const prodLast30 = (d) => d.production.some((p) => C.activeProd(p) && p.date >= addDays(today(), -29));

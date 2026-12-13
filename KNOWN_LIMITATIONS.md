@@ -2,6 +2,8 @@
 
 | Area | Limitation | What to do |
 |---|---|---|
+| PIN lock | The PIN stops other people from opening the app on your device. The data inside the browser is not itself encrypted: someone with your unlocked device and technical skills (browser developer tools) could still read it. If you forget both the PIN and the recovery code, the only way back in is to erase the device and restore a backup. | Keep the recovery code safe. Use password-protected backups for files you store or share. |
+| Updating from v2.0/2.1 | Those versions don't have auto-update, so the first switch needs one manual close and reopen (or Ctrl+Shift+R). | From v2.2 onward it's automatic. |
 | No login / no cloud | Data lives only in the browser on each device. Phone and PC don't sync automatically. | Move data with **Export / Restore backup** (merge, no duplicates). Back up weekly. |
 | Browser storage | Clearing browser/site data, or uninstalling the browser, deletes the app's data. iPhone may clear storage of apps not opened for several weeks. | Install the app, open it regularly, keep backup files outside the phone. |
 | Two devices editing the same record | A restore keeps the newer version of each record (no field-by-field merge). | Use one main device for entries and the other mainly for viewing, or restore before you start editing. |
