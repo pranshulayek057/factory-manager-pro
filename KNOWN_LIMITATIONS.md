@@ -1,0 +1,14 @@
+# Known limitations (honest list)
+
+| Area | Limitation | What to do |
+|---|---|---|
+| No login / no cloud | Data lives only in the browser on each device. Phone and PC don't sync automatically. | Move data with **Export / Restore backup** (merge, no duplicates). Back up weekly. |
+| Browser storage | Clearing browser/site data, or uninstalling the browser, deletes the app's data. iPhone may clear storage of apps not opened for several weeks. | Install the app, open it regularly, keep backup files outside the phone. |
+| Two devices editing the same record | A restore keeps the newer version of each record (no field-by-field merge). | Use one main device for entries and the other mainly for viewing, or restore before you start editing. |
+| Hindi in PDF | PDF receipts use built-in PDF fonts: `₹` prints as `Rs.` and Hindi names as `?`. | Use the **PNG/JPG** receipt for Hindi names — it shows ₹ and Hindi correctly. |
+| Hindi coverage | Menus, titles and main labels are translated; some help texts and your own entries stay as typed. | — |
+| WhatsApp | A web page can't attach a file to WhatsApp automatically. The app opens the chat with a summary and downloads the PNG for you to attach. | On Android, **Share** attaches the PDF directly. |
+| Install button | Shown only when the browser allows installing (Chrome/Edge on Android and PC, Safari on iPhone). Firefox on PC has no install option. | Use Chrome or Edge. |
+| Receipt numbers | `RCP-YYYYMMDD-XXXX` uses 4 characters of the payment's unique ID: about 1 in 65,000 chance of two receipts on the same day sharing a number. | The full ID is in the payment record and CSV export. |
+| Bill photos | Compressed and stored on the device + in backups (if ticked). | Tick "Include bill photos" when exporting. |
+| Tests not runnable here | Real install dialog, share sheet, printer, iPhone. | 10-minute checklist at the end of `QA_REPORT.md`. |

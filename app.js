@@ -1,0 +1,241 @@
+// Factory Manager Pro — app shell (no login: all data lives on this device), routing, themes, install.
+import { LocalStore, COLLECTIONS, NS } from './db.js';
+import { Repo } from './repo.js';
+import { debounce, esc, isoDate } from './util.js';
+import { t, setLang, getLang } from './i18n.js';
+import { icon, $, toast, destroyCharts, modal } from './dom.js';
+import { VIEWS } from './views.js';
+import { productionForm } from './production.js';
+import { paymentForm } from './payments.js';
+import { expenseForm } from './expenses.js';
+import { personalForm } from './personal.js';
+import { workerForm } from './workers.js';
+
+export const store = new LocalStore();
+export const S = { ns: NS, repo: null, deviceId: '', data: {}, settings: null, workerMap: {}, ui: {} };
+
+const NAV = [
+  ['main', [['overview', 'home'], ['attendance', 'calendar'], ['production', 'box'], ['payments', 'wallet']]],
+  ['money', [['factoryExpenses', 'receipt'], ['personalExpenses', 'user'], ['reports', 'book']]],
+  ['manage', [['workers', 'users'], ['settings', 'gear']]],
+];
+const ROUTES = { overview: 'overview', workers: 'workers', attendance: 'attendance', production: 'production', payments: 'payments', factoryExpenses: 'expenses', personalExpenses: 'personal', reports: 'reports', settings: 'settings' };
+const route = () => { const r = (location.hash || '#/overview').slice(2).split('?')[0]; return Object.keys(ROUTES).find((k) => ROUTES[k] === r) || 'overview'; };
+const ls = { get: (k, d = null) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
+
+// ---------------------------------------------------------------- themes
+const ACCENTS = { royal: '#4f46e5', emerald: '#059669', saffron: '#ea580c', rose: '#e11d48', ocean: '#0891b2' };
+export const theme = {
+  mode: () => ls.get('fmp.mode', 'system'),
+  accent: () => (ACCENTS[ls.get('fmp.accent')] ? ls.get('fmp.accent') : 'royal'),
+  resolved: () => { const m = theme.mode(); return m === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : m; },
+  apply() {
+    const root = document.documentElement;
+    root.dataset.theme = theme.resolved(); root.dataset.accent = theme.accent();
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme.resolved() === 'dark' ? '#0b1020' : ACCENTS[theme.accent()]);
+  },
+  /** Change with a smooth cross-fade where the browser supports View Transitions. */
+  set(patch) {
+    if (patch.mode) ls.set('fmp.mode', patch.mode);
+    if (patch.accent) ls.set('fmp.accent', patch.accent);
+    const go = () => { theme.apply(); renderShell(); renderView(false); };
+    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(go); else go();
+  },
+  ACCENTS,
+};
+theme.apply();
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (theme.mode() === 'system') { theme.apply(); renderView(false); } });
+setLang(getLang());
+
+// ---------------------------------------------------------------- install (PWA)
+let deferredPrompt = null;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const canInstall = () => !isStandalone() && (Boolean(deferredPrompt) || (isIOS() && /safari/i.test(navigator.userAgent) && !/crios|fxios|edgios/i.test(navigator.userAgent)));
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; updateInstallUI(); });
+window.addEventListener('appinstalled', () => { deferredPrompt = null; updateInstallUI(); toast(t('installed') + ' ✓', 'good'); });
+matchMedia('(display-mode: standalone)').addEventListener?.('change', updateInstallUI);
+function updateInstallUI() { document.querySelectorAll('[data-install]').forEach((b) => b.classList.toggle('hidden', !canInstall())); }
+export async function doInstall() {
+  if (deferredPrompt) {
+    const p = deferredPrompt; deferredPrompt = null; updateInstallUI();
+    p.prompt();
+    const { outcome } = await p.userChoice.catch(() => ({ outcome: 'dismissed' }));
+    if (outcome !== 'accepted') { deferredPrompt = null; }
+    return;
+  }
+  if (isIOS()) {
+    modal({ title: t('installIosTitle'), body: `<ol style="margin:0;padding-left:20px;line-height:2">
+      <li>Tap the <b>Share</b> button <span aria-hidden="true">(□↑)</span> at the bottom of Safari</li><li>Scroll and tap <b>Add to Home Screen</b></li><li>Tap <b>Add</b> — the app icon appears on your home screen</li></ol>` });
+  }
+}
+
+// ---------------------------------------------------------------- data
+export async function loadData() {
+  const data = {};
+  for (const c of COLLECTIONS) if (c !== 'settings' && c !== 'audit_logs') data[c] = await store.getAll(S.ns, c);
+  S.data = data;
+  S.settings = await S.repo.settings();
+  S.workerMap = Object.fromEntries(data.workers.map((w) => [w.id, w]));
+}
+const rerender = debounce(async () => { await loadData(); if (!document.querySelector('.modal-bg')) { renderView(false); renderStatus(); } else S.dirty = true; }, 120);
+store.onChange(() => rerender());
+
+// ---------------------------------------------------------------- backup status
+export const backupInfo = () => {
+  const last = ls.get('fmp.lastBackup');
+  const has = Object.values(S.data).some((a) => a?.length);
+  const days = last ? Math.floor((Date.now() - Date.parse(last)) / 86400000) : null;
+  const due = has && (days === null || days >= 7);
+  return { last, days, due, has };
+};
+export const markBackedUp = () => { ls.set('fmp.lastBackup', new Date().toISOString()); renderStatus(); };
+function renderStatus() {
+  const b = backupInfo();
+  const label = !b.has ? t('savedOnDevice') : b.due ? t('backupDue') : `${t('backedUp')} ${b.days === 0 ? t('today').toLowerCase() : `${b.days}d`}`;
+  const chip = $('#statusChip');
+  if (chip) {
+    chip.className = `chip ${b.due ? 'warn' : ''}`;
+    chip.innerHTML = `<span class="dot"></span><span class="lbl">${esc(label)}</span>`;
+    chip.title = b.last ? `${t('backedUp')}: ${new Date(b.last).toLocaleString()}` : t('backupNever');
+    chip.setAttribute('aria-label', label);
+  }
+  document.querySelectorAll('[data-sidecard]').forEach((el) => {
+    el.innerHTML = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">${icon(b.due ? 'alert' : 'shield').replace('<svg', '<svg width="16" height="16"')}<b>${esc(b.due ? t('backupDue') : t('savedOnDevice'))}</b></div>
+      ${b.last ? `${t('backedUp')}: ${esc(new Date(b.last).toLocaleDateString('en-IN'))}` : t('backupNever')}`;
+  });
+}
+
+// ---------------------------------------------------------------- shell
+const navHtml = (cur) => NAV.map(([grp, items]) => `<div class="nav-label">${esc(t({ main: 'navMain', money: 'navMoney', manage: 'navManage' }[grp]))}</div>` +
+  items.map(([k, ic]) => `<a href="#/${ROUTES[k]}" data-k="${k}" class="${k === cur ? 'active' : ''}" title="${esc(t(k))}">${icon(ic)}<span>${esc(t(k))}</span></a>`).join('')).join('');
+const sidebarHtml = (cur) => `<aside class="sidebar" aria-label="${esc(t('menu'))}">
+    <div class="brand"><img class="brand-logo" src="${esc(S.settings?.logo || './icon-192.png')}" alt=""><div class="brand-txt"><div class="brand-name">${esc(S.settings?.factoryName || 'Factory Manager Pro')}</div><div class="brand-sub">Factory Manager Pro</div></div></div>
+    <nav class="nav">${navHtml(cur)}</nav>
+    <div class="side-foot">
+      <div class="side-card" data-sidecard></div>
+      <button class="side-btn install ${canInstall() ? '' : 'hidden'}" data-install type="button">${icon('install')}<span>${esc(t('install'))}</span></button>
+      <button class="side-btn collapse-btn hide-mobile" type="button" aria-label="${esc(t('collapse'))}">${icon('menu')}<span>${esc(t('collapse'))}</span></button>
+    </div>
+  </aside>`;
+
+function renderShell() {
+  const cur = route();
+  document.getElementById('root').innerHTML = `<a class="skip" href="#view">Skip to content</a>
+  <div class="app ${ls.get('fmp.collapsed') === '1' ? 'collapsed' : ''}" id="app">
+    ${sidebarHtml(cur)}
+    <div class="main">
+      <header class="topbar" id="topbar">
+        <button class="btn icon ghost menu-btn" id="menuBtn" aria-label="${esc(t('menu'))}">${icon('menu')}</button>
+        <div class="title-wrap"><h1 id="pageTitle">${esc(t(cur))}</h1><div class="crumb" id="crumb"></div></div>
+        <div class="top-actions">
+          <button class="chip install ${canInstall() ? '' : 'hidden'}" data-install type="button" aria-label="${esc(t('install'))}">${icon('install')}<span class="lbl">${esc(t('install'))}</span></button>
+          <button class="chip" id="statusChip" type="button"></button>
+          <button class="btn icon ghost" id="langBtn" aria-label="${esc(t('language'))}" title="English / हिन्दी">${icon('globe')}</button>
+          <button class="btn icon ghost" id="themeBtn" aria-label="${esc(t('theme'))}">${icon(theme.resolved() === 'dark' ? 'sun' : 'moon')}</button>
+        </div>
+      </header>
+      <main class="content" id="view" tabindex="-1"></main>
+    </div>
+    <nav class="bottomnav" aria-label="Quick navigation">
+      ${[['overview', 'home', 'home'], ['attendance', 'calendar', 'attendance']].map(([k, ic, l]) => `<a href="#/${ROUTES[k]}" data-k="${k}" class="${k === cur ? 'active' : ''}">${icon(ic)}<span>${esc(t(l))}</span></a>`).join('')}
+      <div class="fab-slot"><button class="fab" id="fab" type="button" aria-label="${esc(t('quickAdd'))}">${icon('plus')}</button></div>
+      ${[['production', 'box', 'production'], ['payments', 'wallet', 'payments']].map(([k, ic, l]) => `<a href="#/${ROUTES[k]}" data-k="${k}" class="${k === cur ? 'active' : ''}">${icon(ic)}<span>${esc(t(l))}</span></a>`).join('')}
+    </nav>
+  </div>`;
+  bindShell(document);
+  $('#menuBtn').onclick = openDrawer;
+  $('#langBtn').onclick = () => { setLang(getLang() === 'en' ? 'hi' : 'en'); renderShell(); renderView(false); };
+  $('#themeBtn').onclick = () => theme.set({ mode: theme.resolved() === 'dark' ? 'light' : 'dark' });
+  $('#statusChip').onclick = () => { location.hash = '#/settings'; };
+  $('#fab').onclick = openQuickAdd;
+  renderStatus();
+}
+function bindShell(root) {
+  root.querySelectorAll('[data-install]').forEach((b) => { b.onclick = doInstall; });
+  root.querySelectorAll('.collapse-btn').forEach((b) => { b.onclick = () => { const a = $('#app'); a.classList.toggle('collapsed'); ls.set('fmp.collapsed', a.classList.contains('collapsed') ? '1' : '0'); }; });
+}
+
+function openDrawer() {
+  const bg = document.createElement('div'); bg.className = 'drawer-bg';
+  bg.innerHTML = sidebarHtml(route());
+  const close = () => { bg.classList.add('closing'); setTimeout(() => bg.remove(), 200); };
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('a')) close(); });
+  bg.querySelector('.collapse-btn')?.remove();
+  document.body.appendChild(bg);
+  bindShell(bg); renderStatus();
+  bg.querySelector('.nav a.active')?.focus();
+}
+
+function openQuickAdd() {
+  const ctxObj = ctx();
+  const items = [
+    ['att', 'calendar', t('markAttendance')], ['prod', 'box', t('addProduction')], ['pay', 'wallet', t('recordPayment')],
+    ['exp', 'receipt', `${t('addExpense')} · ${t('factoryExpenses')}`], ['pers', 'user', t('addPersonal')], ['wrk', 'users', t('addWorker')],
+  ];
+  const m = modal({ title: t('quickAdd'), body: `<div class="sheet-grid">${items.map(([k, ic, l]) => `<button type="button" data-q="${k}"><span class="q-ico">${icon(ic)}</span>${esc(l)}</button>`).join('')}</div>` });
+  m.el.addEventListener('click', (e) => {
+    const k = e.target.closest('[data-q]')?.dataset.q; if (!k) return;
+    m.close();
+    setTimeout(() => {
+      if (k === 'att') location.hash = '#/attendance';
+      if (k === 'prod') productionForm(ctxObj);
+      if (k === 'pay') paymentForm(ctxObj);
+      if (k === 'exp') expenseForm(ctxObj);
+      if (k === 'pers') personalForm(ctxObj);
+      if (k === 'wrk') workerForm(ctxObj);
+    }, 200);
+  });
+}
+
+const ctx = () => ({ S, store, t, rerender: () => renderView(false), reload: async () => { await loadData(); renderView(false); }, theme, doInstall, canInstall, backupInfo, markBackedUp });
+
+const CRUMB = { overview: () => new Date().toLocaleDateString(getLang() === 'hi' ? 'hi-IN' : 'en-IN', innerWidth < 600 ? { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) };
+export function renderView(animate = true) {
+  if (!S.repo) return;
+  S.dirty = false;
+  const k = route();
+  document.querySelectorAll('.nav a, .bottomnav a').forEach((a) => a.classList.toggle('active', a.dataset.k === k));
+  const title = $('#pageTitle'); if (title) title.textContent = t(k);
+  const crumb = $('#crumb'); if (crumb) crumb.textContent = CRUMB[k] ? CRUMB[k]() : (S.settings?.factoryName || 'Factory Manager Pro');
+  document.title = `${t(k)} · Factory Manager Pro`;
+  destroyCharts();
+  const v = $('#view'); if (!v) return;
+  try {
+    VIEWS[ROUTES[k]].render(v, ctx());
+    if (!window.__fmpReady) window.__fmpReady = Math.round(performance.now());
+  } catch (e) { console.error(e); v.innerHTML = `<div class="banner bad">Display error: ${esc(e.message)}</div>`; }
+  if (animate) { v.classList.remove('view-enter'); void v.offsetWidth; v.classList.add('view-enter'); }
+}
+
+window.addEventListener('hashchange', () => { renderView(true); $('#view')?.focus({ preventScroll: true }); window.scrollTo({ top: 0 }); });
+window.addEventListener('scroll', () => $('#topbar')?.classList.toggle('scrolled', window.scrollY > 4), { passive: true });
+new MutationObserver(() => { if (S.dirty && !document.querySelector('.modal-bg')) { renderView(false); renderStatus(); } }).observe(document.body, { childList: true });
+
+// ---------------------------------------------------------------- boot
+async function boot() {
+  try {
+    await store.open();
+  } catch (e) {
+    document.getElementById('root').innerHTML = `<div class="splash"><div class="card" style="max-width:420px"><h2>Storage blocked</h2><p class="muted" style="margin-top:8px">This browser is blocking on-device storage (private/incognito mode?). Open the app in a normal window so your data can be saved.</p><p class="err">${esc(e.message)}</p></div></div>`;
+    return;
+  }
+  S.deviceId = await store.deviceId();
+  S.repo = new Repo(store, S.ns, { actor: 'owner', deviceId: S.deviceId });
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('./sw.js').then((reg) => {
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        nw?.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) toast('New version ready — close and reopen the app to update.'); });
+      });
+    }).catch((e) => console.warn('Service worker not registered', e));
+  }
+  await loadData();
+  renderShell();
+  renderView(true);
+  S.today = isoDate();
+  // Midnight rollover: refresh "today" figures if the app stays open
+  setInterval(() => { if (isoDate() !== S.today) { S.today = isoDate(); renderView(false); } }, 60000);
+}
+boot();

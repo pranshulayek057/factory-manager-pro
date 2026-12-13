@@ -1,0 +1,186 @@
+import * as C from './calc.js';
+import { toPaise, fromPaise } from './money.js';
+import { esc, uuid } from './util.js';
+import { t } from './i18n.js';
+import { modal, toast, opt, field, icon, emptyState, chart, palette, askReason, avatar } from './dom.js';
+import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, workerOptions, csvButton, bindCsv, kpi, today, nameOf, modeBadge } from './common.js';
+import { receiptModel, receiptCanvas, downloadReceipt, printReceipt, shareWhatsApp, shareNative } from './receipts.js';
+
+export function render(v, ctx) {
+  const { S } = ctx;
+  const st = ui(S, 'payments', { tab: 'accounts', workerId: '', mode: '', ...monthRange() });
+  v.innerHTML = tabs(st, [['accounts', t('accounts')], ['dash', `${t('payments')} ${t('dashboard')}`], ['history', t('history')], ['ledger', t('ledger')]]) +
+    `<div class="card"><div class="toolbar" id="payTools"></div><div id="payBody"></div></div>`;
+  bindTabs(v, st, ctx.rerender);
+  ({ accounts, dash, history, ledger })[st.tab](v.querySelector('#payBody'), ctx, st, v.querySelector('#payTools'));
+}
+const addBtn = () => `<div class="spacer"></div><button class="btn primary" id="addPay">${icon('plus')} ${t('recordPayment')}</button>`;
+const bindAdd = (root, ctx, workerId) => root.querySelector('#addPay')?.addEventListener('click', () => paymentForm(ctx, { workerId }));
+
+function accounts(body, ctx, st, tools) {
+  const { S } = ctx;
+  tools.innerHTML = `<div class="field" style="flex:1 1 220px"><label>${t('search')}</label><input type="search" data-f="q" value="${esc(st.q || '')}"></div>${addBtn()}`;
+  bindFilters(tools, st, ctx.rerender); bindAdd(tools, ctx);
+  const q = (st.q || '').toLowerCase();
+  const pp = C.pendingPayables(S.data.workers, S.data.production, S.data.payments);
+  const rows = pp.rows.filter((r) => !q || `${r.worker.code} ${r.worker.name}`.toLowerCase().includes(q)).sort((a, b) => b.remaining - a.remaining);
+  body.innerHTML = `<div class="kpis">${kpi(t('outstanding'), money(pp.payable), 'liability, not an expense', 'warn')}${kpi(t('receivable'), money(pp.receivable))}${kpi(t('totalEarned'), money(rows.reduce((s, r) => s + r.earned, 0)))}${kpi(t('netPaid'), money(rows.reduce((s, r) => s + r.netPaid, 0)))}</div>
+    ${rows.length ? `<div class="table-wrap"><table><thead><tr><th>${t('worker')}</th><th class="num">${t('totalEarned')}</th><th class="num hide-mobile">${t('paid')}</th><th class="num hide-mobile">${t('advances')}</th><th class="num">${t('remaining')}</th><th></th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><td><div class="person">${avatar(r.worker.name, r.worker.id)}<div style="min-width:0"><b>${esc(r.worker.name)}</b><small>${esc(r.worker.code)}${r.worker.active === false ? ' · inactive' : ''}</small></div></div></td><td class="num">${money(r.earned)}</td><td class="num hide-mobile">${money(r.paid)}</td><td class="num hide-mobile">${money(r.advances)}</td>
+      <td class="num"><b style="color:${r.remaining > 0 ? 'var(--warn)' : r.remaining < 0 ? 'var(--info)' : 'inherit'}">${money(r.remaining)}</b></td>
+      <td><div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm primary" data-pay="${r.worker.id}">${t('payment')}</button><button class="btn sm" data-led="${r.worker.id}" aria-label="${t('ledger')}">${icon('book')}</button></div></td></tr>`).join('')}</tbody></table></div>`
+    : emptyState('No workers yet', '<a class="btn primary" href="#/workers">Add workers</a>')}`;
+  body.querySelectorAll('[data-pay]').forEach((b) => b.onclick = () => paymentForm(ctx, { workerId: b.dataset.pay }));
+  body.querySelectorAll('[data-led]').forEach((b) => b.onclick = () => { st.tab = 'ledger'; st.workerId = b.dataset.led; ctx.rerender(); });
+}
+
+function dash(body, ctx, st, tools) {
+  const { S } = ctx;
+  tools.innerHTML = rangeFields(st) + addBtn(); bindFilters(tools, st, ctx.rerender); bindAdd(tools, ctx);
+  const list = S.data.payments.filter((p) => C.activePay(p) && p.type !== 'adjustment' && p.date >= st.from && p.date <= st.to);
+  const by = (fn) => Object.entries(list.reduce((m, p) => { const k = fn(p); m[k] = (m[k] || 0) + p.amountPaise; return m; }, {})).sort((a, b) => b[1] - a[1]);
+  const total = list.reduce((s, p) => s + p.amountPaise, 0);
+  const adv = list.filter((p) => p.type === 'advance').reduce((s, p) => s + p.amountPaise, 0);
+  const reversed = S.data.payments.filter((p) => p.status === 'reversed' && p.date >= st.from && p.date <= st.to);
+  const byMode = by((p) => p.mode); const byWorker = by((p) => p.workerId); const byDay = by((p) => p.date).sort((a, b) => a[0].localeCompare(b[0]));
+  body.innerHTML = `<div class="kpis">${kpi(t('totalPaid'), money(total), `${list.length} payments`, 'accent')}${kpi(t('advances'), money(adv))}${kpi('Regular payments', money(total - adv))}${kpi(t('reversed'), reversed.length, money(reversed.reduce((s, p) => s + p.amountPaise, 0)), reversed.length ? 'bad' : '')}
+    ${byMode.map(([m, a]) => kpi(m, money(a))).join('')}</div>
+    ${list.length ? `<div class="grid two"><div class="chart-box"><canvas id="pdMode"></canvas></div><div class="chart-box"><canvas id="pdDay"></canvas></div></div>
+    <h3 style="margin-top:16px">By worker</h3><div class="table-wrap"><table><tbody>${byWorker.map(([w, a]) => `<tr><td>${esc(nameOf(S, w))}</td><td class="num">${money(a)}</td></tr>`).join('')}</tbody></table></div>` : emptyState('No payments in this range')}`;
+  if (list.length) {
+    chart('pdMode', { type: 'doughnut', data: { labels: byMode.map((x) => x[0]), datasets: [{ data: byMode.map((x) => x[1] / 100), backgroundColor: palette() }] } });
+    chart('pdDay', { type: 'bar', data: { labels: byDay.map((x) => x[0].slice(5)), datasets: [{ label: 'Paid ₹', data: byDay.map((x) => x[1] / 100), backgroundColor: palette()[0] }] } });
+  }
+}
+
+function history(body, ctx, st, tools) {
+  const { S } = ctx;
+  tools.innerHTML = rangeFields(st) + `<div class="field" style="flex:1 1 200px"><label>${t('worker')}</label><select data-f="workerId">${workerOptions(S.data.workers, st.workerId, { allLabel: t('all') })}</select></div>
+    <div class="field"><label>${t('mode')}</label><select data-f="mode">${opt('', t('all'), st.mode)}${[...C.PAYMENT_MODES, 'Adjustment'].map((m) => opt(m, m, st.mode)).join('')}</select></div>${addBtn()}`;
+  bindFilters(tools, st, ctx.rerender); bindAdd(tools, ctx, st.workerId);
+  const list = S.data.payments.filter((p) => p.date >= st.from && p.date <= st.to && (!st.workerId || p.workerId === st.workerId) && (!st.mode || p.mode === st.mode))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
+  body.innerHTML = `<div class="btn-row" style="margin-bottom:10px"><div class="spacer"></div>${csvButton('ph')}</div>
+    ${list.length ? `<div class="table-wrap"><table><thead><tr><th>${t('date')}</th><th>${t('receipt')}</th><th>${t('worker')}</th><th>${t('type')}</th><th>${t('mode')}</th><th class="num">${t('amount')}</th><th></th></tr></thead><tbody>
+    ${list.map((p) => `<tr class="${p.status === 'reversed' ? 'is-void' : ''}"><td>${p.date}</td><td class="small" style="font-family:var(--mono)">${esc(p.receiptNo)}</td><td>${esc(nameOf(S, p.workerId))}</td>
+      <td>${t(p.type)}${p.status === 'reversed' ? ` <span class="badge bad" title="${esc(p.reversal?.reason)}">${t('reversed')}</span>` : ''}${p.history?.length ? ' <span class="badge warn">edited</span>' : ''}</td><td>${modeBadge(p.mode)}</td><td class="num"><b>${money(p.amountPaise)}</b></td>
+      <td><div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm" data-rcpt="${p.id}" aria-label="${t('receipt')}">${icon('receipt')}</button>${p.status !== 'reversed' ? `<button class="btn sm" data-editp="${p.id}" aria-label="${t('edit')}">${icon('edit')}</button><button class="btn sm danger" data-rev="${p.id}" aria-label="${t('reverse')}">${icon('undo')}</button>` : ''}</div></td></tr>`).join('')}
+    </tbody></table></div>` : emptyState('No payments in this range')}`;
+  bindRowActions(body, ctx);
+  bindCsv(body, 'ph', `payments_${st.from}_${st.to}.csv`, ['Date', 'Receipt', 'Worker ID', 'Worker', 'Type', 'Mode', 'Amount', 'Status', 'Period from', 'Period to', 'Notes', 'Reversal reason', 'Txn ID'],
+    () => list.map((p) => [p.date, p.receiptNo, p.workerCode, p.workerName, p.type, p.mode, fromPaise(p.amountPaise), p.status, p.periodFrom, p.periodTo, p.notes, p.reversal?.reason || '', p.txnId]));
+}
+
+function bindRowActions(body, ctx) {
+  const { S } = ctx; const find = (id) => S.data.payments.find((p) => p.id === id);
+  body.querySelectorAll('[data-rcpt]').forEach((b) => b.onclick = () => receiptModal(ctx, find(b.dataset.rcpt)));
+  body.querySelectorAll('[data-editp]').forEach((b) => b.onclick = () => editPaymentForm(ctx, find(b.dataset.editp)));
+  body.querySelectorAll('[data-rev]').forEach((b) => b.onclick = async () => {
+    const p = find(b.dataset.rev);
+    const reason = await askReason(`${t('reverse')} ${p.receiptNo}`, `Reverses ${money(p.amountPaise)} to ${p.workerName}. The payment is kept (marked reversed) and its linked factory expense is reversed too. This cannot be undone — record a new payment if needed.`);
+    if (!reason) return;
+    try { await S.repo.reversePayment(p.id, reason); toast('Payment reversed', 'good'); } catch (e) { toast(e.message, 'bad'); }
+  });
+}
+
+function ledger(body, ctx, st, tools) {
+  const { S } = ctx;
+  tools.innerHTML = `<div class="field" style="flex:1 1 260px"><label>${t('worker')}</label><select data-f="workerId">${opt('', t('selectWorker'))}${workerOptions(S.data.workers, st.workerId)}</select></div>${addBtn()}`;
+  bindFilters(tools, st, ctx.rerender); bindAdd(tools, ctx, st.workerId);
+  const w = S.workerMap[st.workerId];
+  if (!w) { body.innerHTML = emptyState('Select a worker to see their full ledger'); return; }
+  const s = C.workerSummary(w.id, S.data.production, S.data.payments);
+  const rows = C.workerLedger(w.id, S.data.production, S.data.payments);
+  body.innerHTML = `<div class="kpis">${kpi(t('totalEarned'), money(s.earned), s.adjustments ? `incl. adjustments ${money(s.adjustments)}` : '')}${kpi(t('paid'), money(s.paid))}${kpi(t('advances'), money(s.advances))}${kpi(t('remaining'), money(s.remaining), '', s.remaining > 0 ? 'warn' : 'good')}</div>
+    <div class="btn-row" style="margin-bottom:10px"><div class="spacer"></div>${csvButton('led')}</div>
+    ${rows.length ? `<div class="table-wrap"><table><thead><tr><th>${t('date')}</th><th>Particulars</th><th class="num">Earned (Cr)</th><th class="num">Paid (Dr)</th><th class="num">${t('balance')}</th><th></th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><td>${r.date}</td><td>${r.kind === 'work' ? `${esc(r.ref.category)} · ${r.ref.qty} ${esc(r.ref.unit)} × ${money(r.ref.ratePaise)}` : `${t(r.kind)} · ${esc(r.ref.mode)} <span class="small muted">${esc(r.ref.receiptNo)}</span>`}</td>
+      <td class="num">${r.credit ? money(r.credit) : ''}</td><td class="num">${r.debit ? money(r.debit) : ''}</td><td class="num"><b>${money(r.balance)}</b></td>
+      <td>${r.kind !== 'work' ? `<button class="btn sm" data-rcpt="${r.ref.id}" aria-label="${t('receipt')}">${icon('receipt')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : emptyState('No entries for this worker yet')}`;
+  bindRowActions(body, ctx);
+  bindCsv(body, 'led', `ledger_${w.code}.csv`, ['Date', 'Type', 'Details', 'Earned', 'Paid', 'Balance'], () => rows.map((r) => [r.date, r.kind, r.kind === 'work' ? `${r.ref.category} ${r.ref.qty} ${r.ref.unit} @ ${fromPaise(r.ref.ratePaise)}` : `${r.ref.mode} ${r.ref.receiptNo}`, fromPaise(r.credit), fromPaise(r.debit), fromPaise(r.balance)]));
+}
+
+export function paymentForm(ctx, { workerId = '' } = {}) {
+  const { S } = ctx;
+  const txnId = uuid(); // fixed for the life of this form → double taps / retries can never create two payments
+  modal({
+    title: t('recordPayment'), wide: true,
+    body: `<div class="form">
+      ${field(t('worker') + ' *', `<select name="workerId" required>${opt('', t('selectWorker'))}${workerOptions(S.data.workers, workerId)}</select>`, 'full')}
+      <div class="full" id="sumBox"></div>
+      ${field(t('type'), `<select name="type">${opt('payment', t('payment'))}${opt('advance', t('advance'))}${opt('adjustment', `${t('adjustment')} (bonus + / deduction −)`)}</select>`)}
+      ${field(t('date') + ' *', `<input type="date" name="date" required value="${today()}">`)}
+      ${field(t('amount') + ' (₹) *', `<input name="amount" inputmode="decimal" required><button type="button" class="btn sm" id="payFull" style="margin-top:6px">Pay full remaining</button>`)}
+      ${field(t('mode') + ' *', `<select name="mode">${C.PAYMENT_MODES.map((m) => opt(m, m)).join('')}</select>`)}
+      ${field(t('workPeriod') + ' — ' + t('from'), `<input type="date" name="periodFrom">`)}
+      ${field(t('workPeriod') + ' — ' + t('to'), `<input type="date" name="periodTo" value="${today()}">`)}
+      ${field(t('notes'), `<textarea name="notes" placeholder="Required for adjustments"></textarea>`, 'full')}
+      <p class="hint full">Payments and advances automatically create ONE linked “${C.LABOUR_CATEGORY}” factory expense (cash basis). Adjustments are non-cash and only change the worker’s balance.</p>
+    </div>`,
+    onOpen: (f) => {
+      const showSum = () => {
+        const w = S.workerMap[f.workerId.value]; const box = f.querySelector('#sumBox');
+        if (!w) { box.innerHTML = ''; return; }
+        const s = C.workerSummary(w.id, S.data.production, S.data.payments);
+        const last = S.data.payments.filter((p) => p.workerId === w.id && C.activePay(p)).sort((a, b) => b.date.localeCompare(a.date))[0];
+        if (last?.periodTo && !f.periodFrom.value) f.periodFrom.value = last.periodTo;
+        box.innerHTML = `<div class="kpis" style="margin:0">${kpi(t('totalEarned'), money(s.earned))}${kpi(t('netPaid'), money(s.netPaid))}${kpi(t('remaining'), money(s.remaining), '', s.remaining > 0 ? 'warn' : 'good')}</div>`;
+        f._remaining = s.remaining;
+      };
+      const typeChange = () => { const adj = f.type.value === 'adjustment'; f.mode.disabled = adj; f.querySelector('#payFull').hidden = f.type.value !== 'payment'; f.amount.placeholder = adj ? 'e.g. 200 or -150' : ''; };
+      f.workerId.addEventListener('change', showSum); f.type.addEventListener('change', typeChange);
+      f.querySelector('#payFull').onclick = () => { if (f._remaining > 0) f.amount.value = fromPaise(f._remaining); else toast('Nothing pending for this worker'); };
+      showSum(); typeChange();
+    },
+    onSubmit: async (f) => {
+      const amountPaise = toPaise(f.amount.value);
+      if (!Number.isFinite(amountPaise)) throw new Error('Enter a valid amount');
+      if (f.periodFrom.value && f.periodTo.value && f.periodFrom.value > f.periodTo.value) throw new Error('Work period “from” is after “to”');
+      const p = await S.repo.recordPayment({ txnId, workerId: f.workerId.value, type: f.type.value, date: f.date.value, amountPaise, mode: f.mode.value, periodFrom: f.periodFrom.value, periodTo: f.periodTo.value, notes: f.notes.value });
+      toast(`${t(p.type)} saved · ${p.receiptNo}`, 'good');
+      setTimeout(() => receiptModal(ctx, p), 50);
+    },
+  });
+}
+
+function editPaymentForm(ctx, p) {
+  const { S } = ctx;
+  modal({
+    title: `${t('edit')} · ${p.receiptNo}`,
+    body: `<div class="banner warn">Edits are audited and the linked factory expense is updated to match — never duplicated.</div><div class="form">
+      ${field(t('date'), `<input type="date" name="date" value="${p.date}">`)}
+      ${field(t('amount') + ' (₹)', `<input name="amount" inputmode="decimal" value="${fromPaise(p.amountPaise)}">`)}
+      ${p.type !== 'adjustment' ? field(t('mode'), `<select name="mode">${C.PAYMENT_MODES.map((m) => opt(m, m, p.mode)).join('')}</select>`) : ''}
+      ${field(t('workPeriod') + ' — ' + t('from'), `<input type="date" name="periodFrom" value="${p.periodFrom || ''}">`)}
+      ${field(t('workPeriod') + ' — ' + t('to'), `<input type="date" name="periodTo" value="${p.periodTo || ''}">`)}
+      ${field(t('notes'), `<textarea name="notes">${esc(p.notes)}</textarea>`, 'full')}
+      ${field(t('reason') + ' *', `<input name="reason" required minlength="3">`, 'full')}</div>`,
+    onSubmit: async (f) => {
+      const amountPaise = toPaise(f.amount.value); if (!Number.isFinite(amountPaise)) throw new Error('Enter a valid amount');
+      await S.repo.editPayment(p.id, { date: f.date.value, amountPaise, mode: f.mode ? f.mode.value : p.mode, periodFrom: f.periodFrom.value, periodTo: f.periodTo.value, notes: f.notes.value }, f.reason.value.trim());
+      toast('Payment updated', 'good');
+    },
+  });
+}
+
+export async function receiptModal(ctx, p) {
+  const { S } = ctx;
+  const m = receiptModel(p, S.workerMap[p.workerId], S.settings);
+  const md = modal({
+    title: `${t('receipt')} · ${p.receiptNo}`,
+    body: `<div style="text-align:center"><img class="receipt-preview" id="rcImg" alt="Receipt preview" style="width:100%;max-width:420px"></div>`,
+    foot: `<button type="button" class="btn" data-a="pdf">${icon('download')} ${t('downloadPdf')}</button><button type="button" class="btn" data-a="png">${icon('download')} PNG</button><button type="button" class="btn" data-a="jpg">JPG</button>
+      <button type="button" class="btn" data-a="print">${icon('print')} ${t('print')}</button><button type="button" class="btn accent" data-a="wa">${t('whatsapp')}</button><button type="button" class="btn primary" data-a="share">${icon('share')} ${t('share')}</button>`,
+  });
+  const c = await receiptCanvas(m, 1.5); md.el.querySelector('#rcImg').src = c.toDataURL('image/png');
+  md.el.querySelector('.modal-foot').addEventListener('click', async (e) => {
+    const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+    try {
+      if (a === 'pdf' || a === 'png' || a === 'jpg') await downloadReceipt(m, a);
+      if (a === 'print') await printReceipt(m);
+      if (a === 'wa') { await downloadReceipt(m, 'png'); shareWhatsApp(m); }
+      if (a === 'share') await shareNative(m, 'pdf');
+    } catch (err) { toast(err.message, 'bad'); }
+  });
+}

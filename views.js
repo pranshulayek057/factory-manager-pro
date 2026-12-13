@@ -1,0 +1,11 @@
+import * as overview from './overview.js';
+import * as workers from './workers.js';
+import * as attendance from './attendance.js';
+import * as production from './production.js';
+import * as payments from './payments.js';
+import * as expenses from './expenses.js';
+import * as personal from './personal.js';
+import * as reports from './reports.js';
+import * as settings from './settings.js';
+
+export const VIEWS = { overview, workers, attendance, production, payments, expenses, personal, reports, settings };

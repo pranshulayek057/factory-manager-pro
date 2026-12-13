@@ -1,0 +1,71 @@
+// Service worker: precaches the whole app (code, fonts, libraries, icons) so it opens instantly and works in Airplane Mode.
+// VERSION changes on every release; old caches are removed on activate.
+const VERSION = 'fmp-v2.0.1';
+const PRECACHE = [
+  './',
+  './app.css',
+  './app.js',
+  './apple-touch-icon.png',
+  './attendance.js',
+  './backup.js',
+  './calc.js',
+  './chart.umd.min.js',
+  './common.js',
+  './db.js',
+  './dom.js',
+  './expenses.js',
+  './i18n.js',
+  './icon-192.png',
+  './icon-32.png',
+  './icon-512.png',
+  './index.html',
+  './inter-latin-wght-normal.woff2',
+  './jspdf.umd.min.js',
+  './manifest.json',
+  './maskable-512x512.png',
+  './money.js',
+  './noto-sans-devanagari-devanagari-wght-normal.woff2',
+  './overview.js',
+  './payments.js',
+  './personal.js',
+  './plus-jakarta-sans-latin-wght-normal.woff2',
+  './production.js',
+  './receipts.js',
+  './repo.js',
+  './reports.js',
+  './screenshot-narrow.png',
+  './screenshot-wide.png',
+  './settings.js',
+  './theme-boot.js',
+  './util.js',
+  './views.js',
+  './workers.js',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (req.mode === 'navigate') {
+    // Cache first: the app opens instantly even on a weak signal; the cache is refreshed in the background.
+    e.respondWith(caches.open(VERSION).then(async (c) => {
+      const cached = await c.match('./index.html');
+      const net = fetch(req).then((res) => { if (res.ok && res.type === 'basic') c.put('./index.html', res.clone()); return res; }).catch(() => null);
+      return cached || (await net) || new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+    }));
+    return;
+  }
+  e.respondWith(caches.match(req, { ignoreSearch: true }).then((cached) => cached || fetch(req).then((res) => {
+    if (res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
+    return res;
+  })));
+});

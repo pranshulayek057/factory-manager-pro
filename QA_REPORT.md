@@ -1,0 +1,56 @@
+# QA Test Report — Factory Manager Pro v2.0.0 (no login, on-device)
+
+Run on 13 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrome via Playwright. Two suites:
+- `tests/core.test.mjs` (Node, real IndexedDB behaviour via `fake-indexeddb`): 23/23 passed.
+- `tests/e2e_qa.py` (Chrome against the real app over HTTP, with service worker): 27/27 checks passed.
+
+**Defects found and fixed during this build:**
+1. The mobile menu button showed on PC.
+2. Tab buttons were 40 px tall (below 44 px).
+3. The cashbook listed future dates up to the month end.
+4. The attendance "Mark all" buttons wrapped onto two rows on PC.
+5. The production chart line dipped below zero between points.
+6. Menu section headings and the dashboard greeting stayed in English in Hindi mode.
+7. Receipts in your previous build changed after a back-dated entry. Receipts now store their figures when the payment is recorded (Test 17).
+
+**Status key.** `PASS` = run here and passed. `MANUAL-ON-DEVICE` = needs a real phone/PC feature that a headless browser cannot open (install dialog, share sheet, printer). Each such row has steps for you.
+
+| # | Test case | Verification method | Actual result | Status |
+|---|---|---|---|---|
+| 1 | Integer-paisa money maths | Node: 3×₹0.10, ₹1.005, "1,234.56", 2.5×₹40, 1.333×₹45.67, 1,000-step sum, Indian format | 30 paise exact; ₹1.005 → 101 paise; ₹60.88; ₹1,23,456.78 | PASS |
+| 2 | Worker IDs and validation | Node + browser form | WRK-001/002 generated; duplicate ID, 5-digit mobile and 1-letter name rejected; avatars shown | PASS |
+| 3 | Custom departments/categories; several rates per worker | Node | Custom department and category saved; one worker holds ₹40/₹50/₹60 rates | PASS |
+| 4 | Old rates never change | Node + browser | Old entry stays ₹40 after the rate becomes ₹45; form auto-fills ₹40; 12.5 pcs shows ₹500.00 | PASS |
+| 5 | Editing production needs a reason and is logged | Node | Empty reason refused; edit history + audit log written; void removes it from earnings | PASS |
+| 6 | Bulk attendance | Node + browser | One record per worker per day; re-saving writes nothing; UI “Mark all P” → Present today = 2 | PASS |
+| 7 | Attendance change history | Node | P → H recorded with who and when + audit log | PASS |
+| 8 | Attendance doesn’t change earnings | Node | Earnings ₹200 before and after | PASS |
+| 9 | Monthly attendance summary | Node | P=2, H=1, A=1, custom OT=1, 3.5 present-day equivalent | PASS |
+| 10 | Worker account | Node | Earned ₹4,000 · Paid ₹1,750 · Advance ₹500 · Remaining ₹1,750; ledger balance matches | PASS |
+| 11 | One linked factory expense per payment | Node + browser | Exactly 1 “Labour / Worker Payment” expense with mode, date, worker; can’t be edited separately | PASS |
+| 12 | Double-tap / retry protection | Node: same txnId ×3 | 1 payment, 1 expense | PASS |
+| 13 | Editing a payment updates its expense | Node | Expense becomes ₹2,500 Cash; still only 1 | PASS |
+| 14 | Reversal | Node + browser | Reason required; payment kept as “reversed”; expense reversed; totals ₹0 | PASS |
+| 15 | No double counting | Node | Expenses ₹4,500 (each payment once); ₹2,000 unpaid shown only as a liability | PASS |
+| 16 | Bonus/deduction adjustments | Node | Note required; balance changes; no cash expense created | PASS |
+| 17 | Receipts stay the same | Node + browser | `RCP-YYYYMMDD-XXXX`; figures unchanged after later **and back-dated** production; re-downloaded PNG byte-identical | PASS |
+| 18 | Receipt PDF / PNG / JPG / Print / WhatsApp / Share | Browser (phone size, via the + button) | Valid PDF (4.2 KB), PNG (157 KB), JPG (105 KB), also offline. **You:** on Android tap *Share* and *WhatsApp*; on PC tap *Print* | PASS (files) · MANUAL-ON-DEVICE (share sheet, WhatsApp, printer) |
+| 19 | Cashbook | Node + browser | ₹10,000 + ₹5,000 − ₹2,300 = ₹12,700; −₹50 counting difference; UI −₹10 shown | PASS |
+| 20 | Cash vs Bank/UPI | Node | Cash and digital modes fully separate; withdrawals move bank → cash | PASS |
+| 21 | Personal expenses separate | Node + browser | Not in factory totals or cashbook; bill photo stored | PASS |
+| 22 | All-or-nothing saves | Node | A failed save leaves no partial record | PASS |
+| 23 | Data survives closing the browser | Browser: real Chrome profile closed and reopened | Worker still there after a full restart | PASS |
+| 24 | Backup/restore logic; CSV safety | Node | Restore is lossless, repeat restore writes 0, newer entry wins, bad file rejected; CSV safe in Excel | PASS |
+| 25 | Move data via backup file (phone ↔ PC) | Browser: export → erase all → restore | Status chip “Backup due” → “Backed up today”; 9/9 records restored; second restore adds no duplicates | PASS |
+| 26 | Erase all data is protected | Node + browser | Wrong text keeps data; typing `ERASE` wipes records and photos | PASS |
+| 27 | No login + Install button | Browser: opens straight to the dashboard; simulated install offer → button appears → opens install prompt → disappears after install; never shown when already installed. **You:** install on your phone and PC and check the button is gone | PASS · MANUAL-ON-DEVICE (real install dialog) |
+| 28 | Themes, language | Browser | 5 colour themes × light/dark apply instantly and survive reload; Auto follows the device’s dark mode live; Hindi menu and titles | PASS |
+| 29 | Phone and PC layouts | Browser: 9 screens × 360/390/768/1440 px × light/dark × EN/HI = 144 renders | No sideways scroll, every control ≥ 44 px, bottom bar + “+” on phones / sidebar on PC, bundled fonts load, 0 JS errors. Startup 36–44 ms warm, 74 ms first load | PASS |
+| 30 | Offline / Airplane Mode | Browser: service worker, manifest, icons, install screenshots; go offline → reload, add entry, chart, PDF | Everything works offline; offline entries survive reloads | PASS |
+
+## 10-minute check on your own devices
+1. Open the site on your **PC** → click **Install app** → the app opens in its own window → the Install button is gone.
+2. On your **Android phone** in Chrome → **Install app** → open it from the home screen.
+3. Turn on **Airplane Mode** → open the app → add a worker → close and reopen → the worker is still there.
+4. Record a payment → **Share** → WhatsApp; also try **PDF** and **Print**.
+5. Settings → **Export JSON backup** on the phone → send the file to your PC → on the PC: Settings → **Restore / merge backup**.

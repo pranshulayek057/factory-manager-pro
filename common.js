@@ -1,0 +1,72 @@
+// Shared view helpers.
+import { esc, isoDate, isoMonth, daysInMonth } from './util.js';
+import { fmtINR } from './money.js';
+import { toCSV } from './backup.js';
+import { t } from './i18n.js';
+import { download, opt, icon } from './dom.js';
+
+export const money = (p) => fmtINR(p);
+export const monthRange = (ym = isoMonth()) => ({ from: `${ym}-01`, to: `${ym}-${String(daysInMonth(ym)).padStart(2, '0')}` });
+
+/** Persisted per-view UI state (tab, filters) for the session. */
+export function ui(S, view, defaults) { return (S.ui[view] ||= { ...defaults }); }
+
+export function tabs(state, list) {
+  return `<div class="tabs" role="tablist">${list.map(([k, label]) => `<button role="tab" data-tab="${k}" class="${state.tab === k ? 'active' : ''}" aria-selected="${state.tab === k}">${esc(label)}</button>`).join('')}</div>`;
+}
+export function bindTabs(root, state, rerender) {
+  root.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { state.tab = b.dataset.tab; rerender(); }; });
+}
+
+export function rangeFields(state) {
+  return `<div class="field"><label>${t('from')}</label><input type="date" data-f="from" value="${esc(state.from || '')}"></div>
+    <div class="field"><label>${t('to')}</label><input type="date" data-f="to" value="${esc(state.to || '')}"></div>`;
+}
+/** Bind inputs/selects having data-f="key" to state[key]. */
+export function bindFilters(root, state, rerender) {
+  root.querySelectorAll('[data-f]').forEach((el) => {
+    el.addEventListener(el.tagName === 'INPUT' && el.type === 'search' ? 'input' : 'change', () => { state[el.dataset.f] = el.value; rerender(); });
+  });
+}
+
+export const workerOptions = (workers, sel, { activeOnly = false, allLabel = null } = {}) =>
+  (allLabel !== null ? opt('', allLabel, sel) : '') +
+  workers.filter((w) => !activeOnly || w.active !== false).sort((a, b) => a.code.localeCompare(b.code)).map((w) => opt(w.id, `${w.code} · ${w.name}${w.active === false ? ' (inactive)' : ''}`, sel)).join('');
+
+export const modeBadge = (m) => `<span class="badge ${m === 'Cash' ? 'good' : m === 'UPI' ? 'info' : m === 'Adjustment' ? 'warn' : ''}">${esc(m)}</span>`;
+
+export function csvButton(id) { return `<button class="btn sm" data-csv="${id}">${icon('download')} ${t('exportCsv')}</button>`; }
+export function bindCsv(root, id, filename, headers, rowsFn) {
+  const b = root.querySelector(`[data-csv="${id}"]`);
+  if (b) b.onclick = () => download(filename, toCSV(headers, rowsFn()), 'text/csv;charset=utf-8');
+}
+
+/** Generic table → PDF (jsPDF) for printable reports. */
+export function tablePdf(title, subtitle, headers, rows, factory = '') {
+  const { jsPDF } = window.jspdf;
+  const landscape = headers.length > 6;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: landscape ? 'landscape' : 'portrait' });
+  const W = landscape ? 297 : 210; const H = landscape ? 210 : 297; const m = 12;
+  const clean = (s) => String(s ?? '').replace(/₹/g, 'Rs.').replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
+  const colW = (W - 2 * m) / headers.length;
+  let y = 16; let page = 1;
+  const header = () => {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(clean(title), m, y);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90); doc.text(clean(`${factory ? factory + ' · ' : ''}${subtitle}`), m, y + 5); doc.setTextColor(0);
+    y += 12; doc.setFillColor(235, 232, 226); doc.rect(m, y - 4.5, W - 2 * m, 7, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
+    headers.forEach((h, i) => doc.text(clean(h), m + 1.5 + i * colW, y)); doc.setFont('helvetica', 'normal'); y += 6;
+  };
+  header();
+  for (const r of rows) {
+    if (y > H - 14) { doc.setFontSize(7); doc.text(`Page ${page}`, W - m, H - 6, { align: 'right' }); doc.addPage(); page++; y = 16; header(); }
+    r.forEach((c, i) => doc.text(clean(c).slice(0, Math.floor(colW / 1.6)), m + 1.5 + i * colW, y));
+    doc.setDrawColor(225); doc.line(m, y + 1.8, W - m, y + 1.8); y += 6;
+  }
+  doc.setFontSize(7); doc.text(`Page ${page} · Generated ${new Date().toLocaleString('en-IN')} · Factory Manager Pro`, W - m, H - 6, { align: 'right' });
+  return doc;
+}
+
+export const today = () => isoDate();
+export const nameOf = (S, id) => { const w = S.workerMap[id]; return w ? `${w.code} · ${w.name}` : '—'; };
+const KICON = { good: 'check', bad: 'alert', warn: 'clock', accent: 'rupee', info: 'cash' };
+export const kpi = (label, value, sub = '', cls = '', ic = '') => `<div class="kpi ${cls}"><div class="k-top"><span class="k-ico">${icon(ic || KICON[cls] || 'chart')}</span><div class="label">${esc(label)}</div></div><div class="value">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;

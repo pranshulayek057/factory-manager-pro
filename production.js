@@ -1,0 +1,142 @@
+import * as C from './calc.js';
+import { toPaise, fromPaise, fmtQty, lineTotalPaise } from './money.js';
+import { esc } from './util.js';
+import { t } from './i18n.js';
+import { modal, toast, opt, field, icon, emptyState, chart, palette, askReason } from './dom.js';
+import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, workerOptions, csvButton, bindCsv, kpi, today, nameOf } from './common.js';
+
+export function render(v, ctx) {
+  const { S } = ctx;
+  const st = ui(S, 'production', { tab: 'entries', workerId: '', category: '', dept: '', ...monthRange() });
+  v.innerHTML = tabs(st, [['entries', t('entries')], ['qty', t('qtyDashboard')], ['rate', t('rateDashboard')], ['earn', t('earningsDashboard')]]) +
+    `<div class="card"><div class="toolbar">${rangeFields(st)}
+      <div class="field" style="flex:1 1 200px"><label>${t('worker')}</label><select data-f="workerId">${workerOptions(S.data.workers, st.workerId, { allLabel: t('all') })}</select></div>
+      <div class="field"><label>${t('category')}</label><select data-f="category">${opt('', t('all'), st.category)}${S.settings.categories.map((c) => opt(c.name, c.name, st.category)).join('')}</select></div>
+      <div class="field"><label>${t('department')}</label><select data-f="dept">${opt('', t('all'), st.dept)}${S.settings.departments.map((d) => opt(d, d, st.dept)).join('')}</select></div>
+      <div class="spacer"></div><button class="btn primary" id="addP">${icon('plus')} ${t('addProduction')}</button></div><div id="pBody"></div></div>`;
+  bindTabs(v, st, ctx.rerender); bindFilters(v, st, ctx.rerender);
+  v.querySelector('#addP').onclick = () => productionForm(ctx);
+  const opts = { from: st.from, to: st.to, workerId: st.workerId || undefined, category: st.category || undefined, department: st.dept || undefined };
+  ({ entries, qty, rate, earn })[st.tab](v.querySelector('#pBody'), ctx, opts, st);
+}
+
+function entries(body, ctx, opts) {
+  const { S } = ctx;
+  const stats = C.productionStats(S.data.production, opts);
+  const voided = S.data.production.filter((p) => p.status === 'void' && p.date >= (opts.from || '') && p.date <= (opts.to || '9999') && (!opts.workerId || p.workerId === opts.workerId));
+  const list = [...stats.list, ...voided].sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
+  body.innerHTML = `<div class="kpis">${kpi(t('entries'), stats.count)}${kpi(t('prodQty'), fmtQty(stats.totalQty))}${kpi(t('earnings'), money(stats.totalPaise), '', 'accent')}</div>
+    <div class="btn-row" style="margin-bottom:10px"><div class="spacer"></div>${csvButton('p')}</div>
+    ${list.length ? `<div class="table-wrap"><table><thead><tr><th>${t('date')}</th><th>${t('worker')}</th><th>${t('category')}</th><th class="hide-mobile">${t('description')}</th><th class="num">${t('qty')}</th><th class="num">${t('ratePerUnit')}</th><th class="num">${t('total')}</th><th></th></tr></thead><tbody>
+    ${list.map((p) => `<tr class="${p.status === 'void' ? 'is-void' : ''}"><td>${p.date}</td><td>${esc(nameOf(S, p.workerId))}</td><td>${esc(p.category)}<div class="small muted">${esc(p.department)}</div></td>
+      <td class="hide-mobile small">${esc(p.description)}${p.batchRef ? `<div class="muted">#${esc(p.batchRef)}</div>` : ''}${p.editHistory?.length ? ' <span class="badge warn">edited</span>' : ''}</td>
+      <td class="num">${fmtQty(p.qty)} <span class="muted small">${esc(p.unit)}</span></td><td class="num">${money(p.ratePaise)}</td><td class="num"><b>${money(p.totalPaise)}</b></td>
+      <td>${p.status !== 'void' ? `<button class="btn sm" data-edit="${p.id}" aria-label="${t('edit')}">${icon('edit')}</button>` : `<span class="badge">void</span>`}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="4" class="hide-mobile">${t('total')}</td><td class="num">${fmtQty(stats.totalQty)}</td><td></td><td class="num">${money(stats.totalPaise)}</td><td></td></tr></tfoot></table></div>`
+    : emptyState(S.data.workers.length ? 'No production entries in this range' : 'Add workers first, then record their production.')}`;
+  body.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => productionForm(ctx, S.data.production.find((p) => p.id === b.dataset.edit)));
+  bindCsv(body, 'p', `production_${opts.from}_${opts.to}.csv`, ['Date', 'Worker ID', 'Worker', 'Department', 'Category', 'Description', 'Qty', 'Unit', 'Rate', 'Total', 'Batch', 'Status', 'Notes'],
+    () => list.map((p) => [p.date, p.workerCode, p.workerName, p.department, p.category, p.description, p.qty, p.unit, fromPaise(p.ratePaise), fromPaise(p.totalPaise), p.batchRef, p.status, p.notes]));
+}
+
+function qty(body, ctx, opts) {
+  const { S } = ctx; const s = C.productionStats(S.data.production, opts);
+  body.innerHTML = `<div class="kpis">${kpi('Total output', fmtQty(s.totalQty))}${kpi(t('entries'), s.count)}${kpi('Workers producing', s.byWorker.length)}${kpi('Categories', s.byCategory.length)}${s.byUnit.map((u) => kpi(`Qty · ${u.key}`, fmtQty(u.qty))).join('')}</div>
+    ${s.count ? `<div class="grid two"><div class="chart-box"><canvas id="qDay"></canvas></div><div class="chart-box"><canvas id="qCat"></canvas></div></div>
+    <div class="grid two" style="margin-top:16px">
+      <div><h3>By worker</h3><div class="table-wrap"><table><thead><tr><th>${t('worker')}</th><th class="num">${t('qty')}</th><th class="num">${t('entries')}</th></tr></thead><tbody>${s.byWorker.map((r) => `<tr><td>${esc(nameOf(S, r.key))}</td><td class="num">${fmtQty(r.qty)}</td><td class="num">${r.count}</td></tr>`).join('')}</tbody></table></div></div>
+      <div><h3>By category</h3><div class="table-wrap"><table><thead><tr><th>${t('category')}</th><th class="num">${t('qty')}</th><th class="num">${t('entries')}</th></tr></thead><tbody>${s.byCategory.map((r) => `<tr><td>${esc(r.key)}</td><td class="num">${fmtQty(r.qty)}</td><td class="num">${r.count}</td></tr>`).join('')}</tbody></table></div></div>
+    </div><h3 style="margin-top:16px">Monthly trend</h3><div class="chart-box"><canvas id="qMonth"></canvas></div>` : emptyState('No production in this range')}`;
+  if (!s.count) return;
+  chart('qDay', { type: 'bar', data: { labels: s.byDay.map((d) => d.key.slice(5)), datasets: [{ label: 'Daily output', data: s.byDay.map((d) => d.qty), backgroundColor: palette()[0] }] } });
+  chart('qCat', { type: 'doughnut', data: { labels: s.byCategory.map((c) => c.key), datasets: [{ data: s.byCategory.map((c) => c.qty), backgroundColor: palette() }] } });
+  const all = C.productionStats(S.data.production, { ...opts, from: undefined, to: undefined });
+  chart('qMonth', { type: 'line', data: { labels: all.byMonth.map((m) => m.key), datasets: [{ label: 'Monthly output', data: all.byMonth.map((m) => m.qty), borderColor: palette()[1], tension: 0.25 }] } });
+}
+
+function rate(body, ctx, opts) {
+  const { S } = ctx; const r = C.rateStats(S.data.production, S.data.workers, opts);
+  body.innerHTML = `<p class="hint">Weighted average rate = total earnings ÷ total quantity, so large batches count more than small ones.</p>
+    ${r.categories.length ? `<div class="chart-box"><canvas id="rCat"></canvas></div><div class="table-wrap" style="margin-top:16px"><table><thead><tr><th>${t('category')}</th><th>${t('unit')}</th><th class="num">Weighted avg</th><th class="num">Min</th><th class="num">Max</th><th class="num">${t('entries')}</th></tr></thead><tbody>
+      ${r.categories.map((c) => `<tr><td>${esc(c.category)}</td><td>${esc(c.unit)}</td><td class="num"><b>${money(c.avgRate)}</b></td><td class="num">${money(c.minRate)}</td><td class="num">${money(c.maxRate)}</td><td class="num">${c.entries}</td></tr>`).join('')}</tbody></table></div>` : emptyState('No production in this range')}
+    <h3 style="margin-top:18px">Current configured rates (apply to new entries)</h3>
+    ${r.configured.length ? `<div class="table-wrap"><table><thead><tr><th>${t('worker')}</th><th>${t('category')}</th><th class="num">${t('ratePerUnit')}</th></tr></thead><tbody>${r.configured.filter((c) => !opts.workerId || c.workerId === opts.workerId).map((c) => `<tr><td>${esc(c.code)} · ${esc(c.worker)}</td><td>${esc(c.category)}</td><td class="num">${money(c.ratePaise)} / ${esc(c.unit)}</td></tr>`).join('')}</tbody></table></div>` : emptyState('No worker rates configured')}`;
+  if (r.categories.length) chart('rCat', { type: 'bar', data: { labels: r.categories.map((c) => c.category), datasets: [{ label: 'Weighted avg ₹', data: r.categories.map((c) => c.avgRate / 100), backgroundColor: palette()[1] }, { label: 'Max ₹', data: r.categories.map((c) => c.maxRate / 100), backgroundColor: palette()[3] }] } });
+}
+
+function earn(body, ctx, opts) {
+  const { S } = ctx;
+  const s = C.productionStats(S.data.production, opts);
+  const rows = S.data.workers.filter((w) => !opts.workerId || w.id === opts.workerId).map((w) => {
+    const inRange = s.byWorker.find((b) => b.key === w.id);
+    return { w, rangeEarn: inRange?.total || 0, all: C.workerSummary(w.id, S.data.production, S.data.payments) };
+  }).filter((r) => r.rangeEarn || r.all.earned || r.all.netPaid).sort((a, b) => b.rangeEarn - a.rangeEarn);
+  const tot = rows.reduce((a, r) => ({ e: a.e + r.all.earned, p: a.p + r.all.netPaid, r: a.r + Math.max(0, r.all.remaining) }), { e: 0, p: 0, r: 0 });
+  body.innerHTML = `<div class="kpis">${kpi('Earned in range', money(s.totalPaise), `${opts.from} → ${opts.to}`, 'accent')}${kpi('Total earned (all time)', money(tot.e))}${kpi(t('totalPaid'), money(tot.p))}${kpi(t('outstanding'), money(tot.r), '', 'warn')}</div>
+    ${rows.length ? `<div class="chart-box"><canvas id="eW"></canvas></div><div class="table-wrap" style="margin-top:16px"><table><thead><tr><th>${t('worker')}</th><th class="num">In range</th><th class="num">${t('totalEarned')}</th><th class="num">${t('paid')}</th><th class="num">${t('advances')}</th><th class="num">${t('remaining')}</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><td>${esc(r.w.code)} · ${esc(r.w.name)}</td><td class="num">${money(r.rangeEarn)}</td><td class="num">${money(r.all.earned)}</td><td class="num">${money(r.all.paid)}</td><td class="num">${money(r.all.advances)}</td><td class="num"><b>${money(r.all.remaining)}</b></td></tr>`).join('')}</tbody></table></div>` : emptyState('No earnings yet')}`;
+  if (rows.length) chart('eW', { type: 'bar', data: { labels: rows.slice(0, 20).map((r) => r.w.code), datasets: [{ label: 'Earned ₹', data: rows.slice(0, 20).map((r) => r.all.earned / 100), backgroundColor: palette()[0] }, { label: 'Paid ₹', data: rows.slice(0, 20).map((r) => r.all.netPaid / 100), backgroundColor: palette()[2] }] } });
+}
+
+export function productionForm(ctx, p = null) {
+  const { S } = ctx; const s = S.settings;
+  const editing = Boolean(p);
+  modal({
+    title: editing ? `${t('edit')} · ${t('production')}` : t('addProduction'), wide: true,
+    body: `${editing ? `<div class="banner warn">Approved entry — changes need a reason and are written to the audit log.</div>` : ''}
+    <div class="form">
+      ${field(t('worker') + ' *', `<select name="workerId" required ${editing ? 'disabled' : ''}>${opt('', t('selectWorker'))}${workerOptions(S.data.workers, p?.workerId || S.ui.production?.workerId, { activeOnly: !editing })}</select>`)}
+      ${field(t('date') + ' *', `<input type="date" name="date" required value="${p?.date || today()}">`)}
+      ${field(t('category') + ' *', `<select name="category" required></select>`)}
+      ${field(t('department'), `<select name="department">${s.departments.map((d) => opt(d, d, p?.department)).join('')}</select>`)}
+      ${field(t('qty') + ' *', `<input name="qty" inputmode="decimal" required value="${p?.qty ?? ''}">`)}
+      ${field(t('unit'), `<select name="unit">${s.units.map((u) => opt(u, u, p?.unit || 'pieces')).join('')}</select>`)}
+      ${field(t('ratePerUnit') + ' (₹) *', `<input name="rate" inputmode="decimal" required value="${p ? fromPaise(p.ratePaise) : ''}"><span class="hint" id="rateHint"></span>`)}
+      ${field(t('batchRef'), `<input name="batchRef" value="${esc(p?.batchRef || '')}">`)}
+      ${field(t('description'), `<input name="description" value="${esc(p?.description || '')}">`, 'full')}
+      ${field(t('notes'), `<textarea name="notes">${esc(p?.notes || '')}</textarea>`, 'full')}
+      <div class="calc-box full"><span>${t('total')}</span><span id="calcTotal">₹0.00</span></div>
+    </div>`,
+    foot: editing ? `<button type="button" class="btn danger" id="voidP" style="margin-right:auto">Void entry</button>` : '',
+    onOpen: (f, close) => {
+      const fillCats = (keep) => {
+        const w = S.workerMap[f.workerId.value];
+        const mine = (w?.rates || []).map((r) => r.category);
+        const others = s.categories.map((c) => c.name).filter((c) => !mine.includes(c));
+        const cur = keep ?? f.category.value;
+        f.category.innerHTML = opt('', '—') + (mine.length ? `<optgroup label="${esc(w.name)}'s rates">${mine.map((c) => opt(c, c, cur)).join('')}</optgroup>` : '') + `<optgroup label="Other">${others.map((c) => opt(c, c, cur)).join('')}</optgroup>`;
+        if (!editing && w && !cur && mine.length === 1) f.category.value = mine[0];
+        if (!editing && w?.department) f.department.value = w.department;
+      };
+      const autoRate = () => {
+        if (editing) return;
+        const w = S.workerMap[f.workerId.value]; const r = w?.rates?.find((x) => x.category === f.category.value);
+        const cat = s.categories.find((c) => c.name === f.category.value);
+        if (r) { f.rate.value = fromPaise(r.ratePaise); f.unit.value = r.unit; f.querySelector('#rateHint').textContent = `Default rate for ${w.name}. Editable for this batch.`; }
+        else f.querySelector('#rateHint').textContent = f.category.value ? 'No default rate for this worker/category — enter one.' : '';
+        if (cat?.department) f.department.value = cat.department;
+      };
+      const calc = () => { const tot = lineTotalPaise(Number(f.qty.value), toPaise(f.rate.value)); f.querySelector('#calcTotal').textContent = Number.isFinite(tot) ? money(tot) : '—'; };
+      fillCats(p?.category); if (!editing) autoRate(); calc();
+      f.workerId.addEventListener('change', () => { fillCats(''); autoRate(); calc(); });
+      f.category.addEventListener('change', () => { autoRate(); calc(); });
+      f.qty.addEventListener('input', calc); f.rate.addEventListener('input', calc);
+      f.querySelector('#voidP')?.addEventListener('click', async () => {
+        const reason = await askReason('Void production entry', 'The entry stays in history (struck through) but no longer counts toward earnings.');
+        if (!reason) return; try { await S.repo.voidProduction(p.id, reason); toast('Entry voided', 'good'); close(); } catch (e) { toast(e.message, 'bad'); }
+      });
+    },
+    onSubmit: async (f) => {
+      const ratePaise = toPaise(f.rate.value); const q = Number(String(f.qty.value).replace(/,/g, ''));
+      if (!Number.isFinite(ratePaise)) throw new Error('Enter a valid rate');
+      if (!editing) {
+        await S.repo.addProduction({ workerId: f.workerId.value, date: f.date.value, category: f.category.value, department: f.department.value, qty: q, unit: f.unit.value, ratePaise, batchRef: f.batchRef.value, description: f.description.value, notes: f.notes.value });
+        (S.ui.production ||= {}).workerId = S.ui.production.workerId; toast('Production saved', 'good'); return;
+      }
+      const reason = await askReason('Reason for editing', 'Required for approved entries (audit trail).');
+      if (!reason) return false;
+      await S.repo.editProduction(p.id, { date: f.date.value, category: f.category.value, department: f.department.value, qty: q, unit: f.unit.value, ratePaise, batchRef: f.batchRef.value, description: f.description.value, notes: f.notes.value }, reason);
+      toast('Entry updated', 'good');
+    },
+  });
+}

@@ -1,0 +1,67 @@
+import * as C from './calc.js';
+import { toPaise, fromPaise } from './money.js';
+import { esc } from './util.js';
+import { t } from './i18n.js';
+import { modal, toast, opt, field, icon, emptyState, chart, palette, askReason } from './dom.js';
+import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvButton, bindCsv, kpi, today, modeBadge } from './common.js';
+
+export function render(v, ctx) {
+  const { S } = ctx;
+  const st = ui(S, 'expenses', { tab: 'list', category: '', mode: '', ...monthRange() });
+  const cats = S.settings.factoryExpenseCategories;
+  v.innerHTML = tabs(st, [['list', t('list')], ['dash', t('dashboard')]]) + `<div class="card"><div class="toolbar">${rangeFields(st)}
+    <div class="field"><label>${t('category')}</label><select data-f="category">${opt('', t('all'), st.category)}${cats.map((c) => opt(c, c, st.category)).join('')}</select></div>
+    <div class="field"><label>${t('mode')}</label><select data-f="mode">${opt('', t('all'), st.mode)}${C.PAYMENT_MODES.map((m) => opt(m, m, st.mode)).join('')}</select></div>
+    <div class="spacer"></div><button class="btn primary" id="addE">${icon('plus')} ${t('addExpense')}</button></div><div id="eBody"></div></div>`;
+  bindTabs(v, st, ctx.rerender); bindFilters(v, st, ctx.rerender);
+  v.querySelector('#addE').onclick = () => expenseForm(ctx);
+  const opts = { from: st.from, to: st.to, category: st.category || undefined, mode: st.mode || undefined };
+  const stats = C.expenseStats(S.data.expenses_factory, opts);
+  const body = v.querySelector('#eBody');
+  const labour = stats.byCategory.find((c) => c.key === C.LABOUR_CATEGORY)?.total || 0;
+  body.innerHTML = `<div class="kpis">${kpi(t('cashBasis'), money(stats.total), `${stats.count} entries`, 'accent')}${kpi(C.LABOUR_CATEGORY, money(labour), 'from linked payments')}${kpi('Other expenses', money(stats.total - labour))}
+    ${stats.byMode.slice(0, 4).map((m) => kpi(m.key, money(m.total))).join('')}</div><div id="eInner"></div>`;
+  const inner = body.querySelector('#eInner');
+  if (st.tab === 'dash') {
+    inner.innerHTML = stats.count ? `<div class="grid two"><div class="chart-box"><canvas id="eCat"></canvas></div><div class="chart-box"><canvas id="eMode"></canvas></div></div>
+      <h3 style="margin-top:16px">Daily</h3><div class="chart-box"><canvas id="eDay"></canvas></div>
+      <div class="grid two" style="margin-top:16px"><div class="table-wrap"><table><thead><tr><th>${t('category')}</th><th class="num">${t('total')}</th></tr></thead><tbody>${stats.byCategory.map((c) => `<tr><td>${esc(c.key)}</td><td class="num">${money(c.total)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th>${t('month')}</th><th class="num">${t('total')}</th></tr></thead><tbody>${C.expenseStats(S.data.expenses_factory, { category: opts.category, mode: opts.mode }).byMonth.map((c) => `<tr><td>${c.key}</td><td class="num">${money(c.total)}</td></tr>`).join('')}</tbody></table></div></div>` : emptyState('No expenses in this range');
+    if (stats.count) {
+      chart('eCat', { type: 'doughnut', data: { labels: stats.byCategory.map((c) => c.key), datasets: [{ data: stats.byCategory.map((c) => c.total / 100), backgroundColor: palette() }] } });
+      chart('eMode', { type: 'bar', data: { labels: stats.byMode.map((c) => c.key), datasets: [{ label: '₹ by mode', data: stats.byMode.map((c) => c.total / 100), backgroundColor: palette()[1] }] } });
+      chart('eDay', { type: 'bar', data: { labels: stats.byDay.map((c) => c.key.slice(5)), datasets: [{ label: '₹ per day', data: stats.byDay.map((c) => c.total / 100), backgroundColor: palette()[0] }] } });
+    }
+    return;
+  }
+  const all = S.data.expenses_factory.filter((e) => e.date >= st.from && e.date <= st.to && (!opts.category || e.category === opts.category) && (!opts.mode || e.mode === opts.mode))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
+  inner.innerHTML = `<div class="btn-row" style="margin-bottom:10px"><div class="spacer"></div>${csvButton('fe')}</div>${all.length ? `<div class="table-wrap"><table><thead><tr><th>${t('date')}</th><th>${t('category')}</th><th>${t('vendor')}</th><th>${t('mode')}</th><th class="num">${t('amount')}</th><th></th></tr></thead><tbody>
+    ${all.map((e) => { const off = !C.activeExp(e); return `<tr class="${off ? 'is-void' : ''}"><td>${e.date}</td><td>${esc(e.category)}${e.linkedPaymentId ? ` <span class="badge info" title="${t('linked')}">linked</span>` : ''}${off ? ` <span class="badge bad">${esc(e.status)}</span>` : ''}</td>
+      <td>${esc(e.vendor || e.workerName || '')}<div class="small muted">${esc(e.notes)}</div></td><td>${modeBadge(e.mode)}</td><td class="num"><b>${money(e.amountPaise)}</b></td>
+      <td>${!off && !e.linkedPaymentId ? `<div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm" data-edit="${e.id}" aria-label="${t('edit')}">${icon('edit')}</button><button class="btn sm danger" data-void="${e.id}" aria-label="Void">${icon('x')}</button></div>` : e.linkedPaymentId && !off ? `<a class="btn sm" href="#/payments" title="Change via the payment">${icon('wallet')}</a>` : ''}</td></tr>`; }).join('')}
+    </tbody><tfoot><tr><td colspan="4">${t('total')} (active)</td><td class="num">${money(stats.total)}</td><td></td></tr></tfoot></table></div>` : emptyState('No expenses in this range')}`;
+  inner.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => expenseForm(ctx, S.data.expenses_factory.find((e) => e.id === b.dataset.edit)));
+  inner.querySelectorAll('[data-void]').forEach((b) => b.onclick = async () => { const r = await askReason('Void expense', 'The entry is kept for audit but excluded from all totals.'); if (!r) return; try { await S.repo.voidFactoryExpense(b.dataset.void, r); toast('Expense voided', 'good'); } catch (e) { toast(e.message, 'bad'); } });
+  bindCsv(inner, 'fe', `factory_expenses_${st.from}_${st.to}.csv`, ['Date', 'Category', 'Vendor/Worker', 'Mode', 'Amount', 'Status', 'Linked payment', 'Notes'], () => all.map((e) => [e.date, e.category, e.vendor || e.workerName, e.mode, fromPaise(e.amountPaise), e.status, e.linkedPaymentId || '', e.notes]));
+}
+
+export function expenseForm(ctx, e = null) {
+  const { S } = ctx;
+  modal({
+    title: e ? `${t('edit')} · ${t('factoryExpenses')}` : t('addExpense'),
+    body: `<div class="form">
+      ${field(t('date') + ' *', `<input type="date" name="date" required value="${e?.date || today()}">`)}
+      ${field(t('category') + ' *', `<select name="category">${S.settings.factoryExpenseCategories.filter((c) => c !== C.LABOUR_CATEGORY).map((c) => opt(c, c, e?.category)).join('')}</select>`)}
+      ${field(t('amount') + ' (₹) *', `<input name="amount" inputmode="decimal" required value="${e ? fromPaise(e.amountPaise) : ''}">`)}
+      ${field(t('mode') + ' *', `<select name="mode">${C.PAYMENT_MODES.map((m) => opt(m, m, e?.mode)).join('')}</select>`)}
+      ${field(t('vendor'), `<input name="vendor" value="${esc(e?.vendor || '')}">`, 'full')}
+      ${field(t('notes'), `<textarea name="notes">${esc(e?.notes || '')}</textarea>`, 'full')}
+      <p class="hint full">Worker payments are added here automatically from the Payments screen — don’t enter them twice.</p></div>`,
+    onSubmit: async (f) => {
+      const amountPaise = toPaise(f.amount.value); if (!Number.isFinite(amountPaise)) throw new Error('Enter a valid amount');
+      await S.repo.saveFactoryExpense({ id: e?.id, date: f.date.value, category: f.category.value, amountPaise, mode: f.mode.value, vendor: f.vendor.value, notes: f.notes.value });
+      toast('Expense saved', 'good');
+    },
+  });
+}

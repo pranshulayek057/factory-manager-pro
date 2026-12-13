@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Factory Manager Pro</title>
+  <meta name="description" content="Offline garment factory manager: workers, attendance, piece-rate production, payments, expenses, cashbook and receipts.">
+  <meta name="theme-color" content="#4f46e5">
+  <meta name="color-scheme" content="light dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Factory Mgr">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="preload" href="./inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./app.css">
+  <link rel="modulepreload" href="./app.js">
+  <link rel="modulepreload" href="./backup.js">
+  <link rel="modulepreload" href="./calc.js">
+  <link rel="modulepreload" href="./db.js">
+  <link rel="modulepreload" href="./money.js">
+  <link rel="modulepreload" href="./repo.js">
+  <link rel="modulepreload" href="./util.js">
+  <link rel="modulepreload" href="./dom.js">
+  <link rel="modulepreload" href="./i18n.js">
+  <link rel="modulepreload" href="./receipts.js">
+  <link rel="modulepreload" href="./attendance.js">
+  <link rel="modulepreload" href="./common.js">
+  <link rel="modulepreload" href="./expenses.js">
+  <link rel="modulepreload" href="./views.js">
+  <link rel="modulepreload" href="./overview.js">
+  <link rel="modulepreload" href="./payments.js">
+  <link rel="modulepreload" href="./personal.js">
+  <link rel="modulepreload" href="./production.js">
+  <link rel="modulepreload" href="./reports.js">
+  <link rel="modulepreload" href="./settings.js">
+  <link rel="modulepreload" href="./workers.js">
+  <script src="./theme-boot.js"></script>
+</head>
+<body>
+  <div id="root"><div class="splash"><img src="./icon-192.png" width="72" height="72" alt="Loading Factory Manager Pro"></div></div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <noscript><p style="padding:20px">Factory Manager Pro needs JavaScript enabled.</p></noscript>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

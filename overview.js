@@ -1,0 +1,98 @@
+import * as C from './calc.js';
+import { fmtQty } from './money.js';
+import { isoMonth, addDays, esc } from './util.js';
+import { t } from './i18n.js';
+import { chart, palette, icon, avatar, emptyState } from './dom.js';
+import { money, monthRange, kpi, today } from './common.js';
+import { productionForm } from './production.js';
+import { paymentForm } from './payments.js';
+import { expenseForm } from './expenses.js';
+
+export function render(v, ctx) {
+  const { S } = ctx;
+  const d = S.data; const td = today(); const mr = monthRange(isoMonth());
+  const active = d.workers.filter((w) => w.active !== false);
+  const att = d.attendance.filter((a) => a.date === td);
+  const weight = Object.fromEntries(S.settings.attendanceStatuses.map((s) => [s.code, s.value || 0]));
+  const present = att.filter((a) => weight[a.status] > 0).length;
+  const absent = att.filter((a) => a.status === 'A').length;
+  const prodM = C.productionStats(d.production, mr);
+  const paidM = d.payments.filter((p) => C.activePay(p) && p.type !== 'adjustment' && p.date >= mr.from && p.date <= mr.to).reduce((s, p) => s + p.amountPaise, 0);
+  const pp = C.pendingPayables(d.workers, d.production, d.payments);
+  const expToday = C.expenseStats(d.expenses_factory, { from: td, to: td });
+  const expM = C.expenseStats(d.expenses_factory, mr);
+  const persToday = C.expenseStats(d.expenses_personal, { from: td, to: td });
+  const persM = C.expenseStats(d.expenses_personal, mr);
+  const first = !d.workers.length;
+  const h = new Date().getHours();
+  const greet = h < 12 ? t('goodMorning') : h < 17 ? t('goodAfternoon') : t('goodEvening');
+  const modeSum = (m) => expM.byMode.filter((x) => (m === 'Card' ? /Card/.test(x.key) : x.key === m)).reduce((s, x) => s + x.total, 0);
+
+  const top = prodM.byWorker.slice(0, 5).map((r) => ({ w: S.workerMap[r.key], ...r })).filter((r) => r.w);
+  const maxTop = Math.max(1, ...top.map((r) => r.total));
+  const recent = [
+    ...d.payments.map((p) => ({ at: p.createdAt, ic: 'wallet', title: `${t(p.type)} · ${p.workerName}`, sub: `${p.mode} · ${p.date}`, amt: p.status === 'reversed' ? `<s>${money(p.amountPaise)}</s>` : money(p.amountPaise) })),
+    ...d.production.filter(C.activeProd).map((p) => ({ at: p.createdAt, ic: 'box', title: `${p.workerName} · ${p.category}`, sub: `${fmtQty(p.qty)} ${p.unit} · ${p.date}`, amt: money(p.totalPaise) })),
+    ...d.expenses_factory.filter((e) => !e.linkedPaymentId && C.activeExp(e)).map((e) => ({ at: e.createdAt, ic: 'receipt', title: e.category, sub: `${e.mode} · ${e.date}`, amt: money(e.amountPaise) })),
+  ].sort((a, b) => (b.at || '').localeCompare(a.at || '')).slice(0, 6);
+
+  v.innerHTML = `
+    <section class="hero">
+      <h2>${esc(greet)}${S.settings.factoryName ? `, ${esc(S.settings.factoryName)}` : ''} 👋</h2>
+      <p>${first ? esc(t('emptyBook')) : `${t('activeWorkers')}: ${active.length} · ${t('todayPresent')}: ${present} · ${money(pp.payable)} ${esc(t('stillToPay'))}`}</p>
+      <div class="btn-row">${first ? `<a class="btn white" href="#/settings">${icon('gear')} ${esc(t('setupFactory'))}</a><a class="btn" href="#/workers">${icon('users')} ${t('addWorker')}</a>`
+        : `<a class="btn white" href="#/attendance">${icon('calendar')} ${t('markAttendance')}</a><button class="btn" type="button" data-q="prod">${icon('box')} ${t('addProduction')}</button>`}</div>
+    </section>
+    <div class="quick hide-mobile">
+      <a href="#/attendance"><span class="q-ico">${icon('calendar')}</span><span>${t('markAttendance')}<small>${att.length}/${active.length} marked today</small></span></a>
+      <a href="#/production" data-q="prod"><span class="q-ico">${icon('box')}</span><span>${t('addProduction')}<small>${fmtQty(prodM.totalQty)} this month</small></span></a>
+      <a href="#/payments" data-q="pay"><span class="q-ico">${icon('wallet')}</span><span>${t('recordPayment')}<small>${money(pp.payable)} pending</small></span></a>
+      <a href="#/expenses" data-q="exp"><span class="q-ico">${icon('receipt')}</span><span>${t('addExpense')}<small>${money(expToday.total)} today</small></span></a>
+    </div>
+    <div class="kpis">
+      ${kpi(t('activeWorkers'), active.length, `${d.workers.length} total`, '', 'users')}
+      ${kpi(t('todayPresent'), present, `${att.length}/${active.length} marked`, 'good', 'check')}
+      ${kpi(t('todayAbsent'), absent, '', absent ? 'bad' : '', 'alert')}
+      ${kpi(t('prodQty'), fmtQty(prodM.totalQty), t('thisMonth'), '', 'box')}
+      ${kpi(t('earnings'), money(prodM.totalPaise), t('thisMonth'), '', 'trend')}
+      ${kpi(t('totalPaid'), money(paidM), t('thisMonth'), 'good', 'wallet')}
+      ${kpi(t('outstanding'), money(pp.payable), pp.receivable ? `Advances to recover: ${money(pp.receivable)}` : 'owed to workers', pp.payable ? 'warn' : '', 'clock')}
+      ${kpi(t('todayExp'), money(expToday.total), `${t('monthExp')}: ${money(expM.total)}`, 'info', 'receipt')}
+      ${kpi(t('personalExpenses'), money(persToday.total), `${t('thisMonth')}: ${money(persM.total)}`, '', 'user')}
+      ${kpi(t('split'), `<span style="font-size:.92rem;line-height:1.7;display:block">Cash ${money(modeSum('Cash'))}<br>UPI ${money(modeSum('UPI'))}<br>Card ${money(modeSum('Card'))}</span>`, t('thisMonth'), '', 'cash')}
+    </div>
+    <div class="grid wide-left">
+      <section class="card"><div class="card-head"><h2>${t('production')} · last 30 days</h2><a class="btn sm soft" href="#/production">${t('viewAll')}</a></div>
+        ${prodLast30(d) ? '<div class="chart-box"><canvas id="ovProd"></canvas></div>' : emptyState('No production in the last 30 days', '', 'box')}</section>
+      <section class="card"><div class="card-head"><h2>${t('split')}</h2><span class="badge">${t('thisMonth')}</span></div>
+        ${expM.count ? '<div class="chart-box" style="height:240px"><canvas id="ovSplit"></canvas></div>' : emptyState('No factory expenses this month', '', 'receipt')}</section>
+    </div>
+    <div class="grid two" style="margin-top:18px">
+      <section class="card"><div class="card-head"><h2>${t('topEarners')}</h2><a class="btn sm soft" href="#/payments">${t('accounts')}</a></div>
+        ${top.length ? `<div class="mini-list">${top.map((r) => { const s = C.workerSummary(r.w.id, d.production, d.payments); return `<div class="row">${avatar(r.w.name, r.w.id)}<div style="flex:1;min-width:0"><div class="person"><b>${esc(r.w.name)}</b></div><div class="bar"><i style="width:${Math.round((r.total / maxTop) * 100)}%"></i></div></div><div class="num"><b>${money(r.total)}</b><div class="small muted">${t('remaining')}: ${money(s.remaining)}</div></div></div>`; }).join('')}</div>`
+        : emptyState('No production this month', '', 'users')}</section>
+      <section class="card"><div class="card-head"><h2>${t('recent')}</h2></div>
+        ${recent.length ? `<div class="mini-list">${recent.map((r) => `<div class="row"><span class="k-ico" style="width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--a-50);color:var(--a-600)">${icon(r.ic).replace('<svg', '<svg width="18" height="18"')}</span><div style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.title)}</b><span class="small muted">${esc(r.sub)}</span></div><div class="num"><b>${r.amt}</b></div></div>`).join('')}</div>`
+        : emptyState('Nothing recorded yet', '', 'clock')}</section>
+    </div>`;
+
+  v.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', (e) => {
+    e.preventDefault();
+    ({ prod: productionForm, pay: paymentForm, exp: expenseForm })[b.dataset.q](ctx);
+  }));
+
+  const days = []; for (let i = 29; i >= 0; i--) days.push(addDays(td, -i));
+  const ps = C.productionStats(d.production, { from: days[0], to: td });
+  if (ps.count) {
+    chart('ovProd', {
+      type: 'bar',
+      data: { labels: days.map((x) => x.slice(8) + '/' + x.slice(5, 7)), datasets: [
+        { type: 'line', label: `${t('earnings')} ₹`, data: days.map((x) => (ps.byDay.find((b) => b.key === x)?.total || 0) / 100), borderColor: palette()[1], yAxisID: 'y1', fill: false },
+        { label: t('prodQty'), data: days.map((x) => ps.byDay.find((b) => b.key === x)?.qty || 0), backgroundColor: palette()[0] },
+      ] },
+      options: { scales: { y: { beginAtZero: true, grid: { color: 'transparent' } }, y1: { position: 'right', beginAtZero: true, grid: { display: false } }, x: { grid: { display: false } } } },
+    });
+  }
+  if (expM.count) chart('ovSplit', { type: 'doughnut', data: { labels: expM.byMode.map((m) => m.key), datasets: [{ data: expM.byMode.map((m) => m.total / 100), backgroundColor: palette() }] }, options: { cutout: '68%' } });
+}
+const prodLast30 = (d) => d.production.some((p) => C.activeProd(p) && p.date >= addDays(today(), -29));

@@ -1,0 +1,165 @@
+// DOM helpers: icons, modals, toasts, prompts, charts, downloads.
+import { esc } from './util.js';
+import { t } from './i18n.js';
+
+const P = {
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.5c2 .7 3.2 2.6 3.6 5.5"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
+  wallet: '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',
+  receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+  book: '<path d="M4 4h12a4 4 0 014 4v12H8a4 4 0 01-4-4z"/><path d="M8 8h8M8 12h6"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
+  more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M21 13A9 9 0 1111 3a7 7 0 0010 10z"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/>',
+  download: '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>', upload: '<path d="M12 20V8M7 13l5-5 5 5M5 4h14"/>', share: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 11l7.6-3.8M8.2 13l7.6 3.8"/>',
+  print: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>', sync: '<path d="M20 11a8 8 0 00-14.6-4.4L4 8M4 13a8 8 0 0014.6 4.4L20 16"/><path d="M4 4v4h4M20 20v-4h-4"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>', camera: '<path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  logout: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  install: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/>',
+  check: '<path d="M5 12l5 5L20 7"/>', alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  rupee: '<path d="M6 4h12M6 9h12M14 4c3 0 4 2 4 5s-2 5-5 5H7l8 7"/>', trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>', trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  palette: '<path d="M12 3a9 9 0 100 18c1 0 1.5-.8 1.5-1.6 0-.5-.2-.9-.5-1.2-.3-.4-.5-.8-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 005-5c0-4-4-7.4-9-7.4z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14.5" cy="7" r="1"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>', phone: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
+  sparkle: '<path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>', cash: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 9v.01M18 15v.01"/>',
+  monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+};
+export const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
+
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+export function toast(msg, kind = '') {
+  const box = $('#toasts');
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`; el.setAttribute('role', 'status'); el.textContent = msg;
+  box.appendChild(el);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, kind === 'bad' ? 6000 : 3200);
+}
+
+/** Opens a modal; returns {el, close}. `onSubmit(form)` may throw to show an inline error. */
+export function modal({ title, body, foot = '', wide = false, onSubmit, submitLabel = t('save'), onOpen }) {
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `<form class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}" novalidate>
+    <span class="grabber" aria-hidden="true"></span><div class="modal-head"><h2>${esc(title)}</h2><button type="button" class="btn icon ghost" data-close aria-label="${t('close')}">${icon('x')}</button></div>
+    <div class="modal-body">${body}<p class="err" data-err role="alert"></p></div>
+    <div class="modal-foot">${foot}${onSubmit ? `<button type="button" class="btn" data-close>${t('cancel')}</button><button type="submit" class="btn primary">${esc(submitLabel)}</button>` : ''}</div></form>`;
+  document.body.appendChild(bg);
+  const form = bg.querySelector('form');
+  let closed = false;
+  const close = () => {
+    if (closed) return; closed = true; document.removeEventListener('keydown', onKey);
+    bg.classList.add('closing'); setTimeout(() => bg.remove(), 190);
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) close(); });
+  let busy = false;
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!onSubmit || busy) return;
+    busy = true; const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+    try { const r = await onSubmit(form); if (r !== false) close(); } catch (err) { form.querySelector('[data-err]').textContent = err.message || String(err); } finally { busy = false; btn.disabled = false; }
+  });
+  onOpen?.(form, close);
+  setTimeout(() => form.querySelector('input:not([type=hidden]),select,textarea')?.focus(), 30);
+  return { el: form, close };
+}
+
+/** Prompt for a mandatory reason (edits / reversals). Resolves to string or null. */
+export function askReason(title, help = '') {
+  return new Promise((resolve) => {
+    let done = false;
+    const m = modal({
+      title, body: `${help ? `<p class="muted">${esc(help)}</p>` : ''}<div class="field"><label>${t('reason')} *</label><textarea name="reason" required minlength="3"></textarea></div>`,
+      onSubmit: (f) => { const r = f.reason.value.trim(); if (r.length < 3) throw new Error('Please enter a reason (min 3 characters)'); done = true; resolve(r); },
+    });
+    const obs = new MutationObserver(() => { if (!document.body.contains(m.el)) { obs.disconnect(); if (!done) resolve(null); } });
+    obs.observe(document.body, { childList: true });
+  });
+}
+export function confirmBox(title, msg, okLabel = 'OK') {
+  return new Promise((resolve) => {
+    let done = false;
+    const m = modal({ title, body: `<p>${esc(msg)}</p>`, submitLabel: okLabel, onSubmit: () => { done = true; resolve(true); } });
+    const obs = new MutationObserver(() => { if (!document.body.contains(m.el)) { obs.disconnect(); if (!done) resolve(false); } });
+    obs.observe(document.body, { childList: true });
+  });
+}
+
+export const emptyState = (msg, actionHtml = '', ic = 'sparkle') => `<div class="empty"><div class="e-ico">${icon(ic)}</div><p>${esc(msg)}</p>${actionHtml}</div>`;
+
+/** Bottom sheet / dialog without a form (menus, info). Returns {el, close}. */
+export function sheet(title, body) {
+  return modal({ title, body });
+}
+
+const AV = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316', '#64748b'];
+export const avatar = (name = '', key = '') => {
+  const ini = String(name).trim().split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase() || '?';
+  let h = 0; for (const c of String(key || name)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return `<span class="avatar" style="background:${AV[h % AV.length]}" aria-hidden="true">${esc(ini)}</span>`;
+};
+
+export function download(filename, data, type = 'application/octet-stream') {
+  const blob = data instanceof Blob ? data : new Blob([data], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+// ---- lazily loaded local libraries (precached by the service worker, so they work offline) ----
+const libs = {};
+export function loadScript(src) {
+  return (libs[src] ||= new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = src; s.async = true;
+    s.onload = res; s.onerror = () => { delete libs[src]; rej(new Error(`Could not load ${src}`)); };
+    document.head.appendChild(s);
+  }));
+}
+export const ensureChart = () => (globalThis.Chart ? Promise.resolve() : loadScript('./chart.umd.min.js'));
+export const ensureJsPdf = () => (globalThis.jspdf?.jsPDF ? Promise.resolve() : loadScript('./jspdf.umd.min.js'));
+
+// ---- charts (Chart.js UMD loaded locally) ----
+const charts = new Map();
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+export const palette = () => [css('--a-600'), css('--a-400'), '#10b981', '#0ea5e9', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#94a3b8'];
+export function chart(canvasId, config) {
+  if (!globalThis.Chart) { ensureChart().then(() => chart(canvasId, config)).catch((e) => console.warn(e)); return; }
+  const el = document.getElementById(canvasId);
+  if (!el) return;
+  charts.get(canvasId)?.destroy();
+  const ink = css('--ink-2'); const line = css('--line');
+  Chart.defaults.color = ink; Chart.defaults.borderColor = line; Chart.defaults.font.family = 'Inter, "Noto Deva", system-ui, sans-serif'; Chart.defaults.font.size = 12;
+  Chart.defaults.elements.bar.borderRadius = 6; Chart.defaults.elements.bar.borderSkipped = false;
+  Chart.defaults.elements.line.borderWidth = 2.5; Chart.defaults.elements.line.tension = 0.35; Chart.defaults.elements.line.cubicInterpolationMode = 'monotone';
+  Chart.defaults.elements.point.radius = 0; Chart.defaults.elements.point.hoverRadius = 5;
+  Chart.defaults.elements.arc.borderWidth = 0; Chart.defaults.plugins.tooltip.padding = 10; Chart.defaults.plugins.tooltip.cornerRadius = 10;
+  Chart.defaults.plugins.legend.labels.usePointStyle = true;
+  config.options = { responsive: true, maintainAspectRatio: false, animation: { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500 }, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, ...(config.options?.plugins || {}) }, ...config.options };
+  charts.set(canvasId, new Chart(el, config));
+}
+export const destroyCharts = () => { for (const c of charts.values()) c.destroy(); charts.clear(); };
+
+/** Read a picked image, downscale & JPEG-compress it (bill photos, logo). */
+export function compressImage(file, maxSide = 1280, quality = 0.62) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(); const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const s = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read image')); };
+    img.src = url;
+  });
+}
+
+export const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(label ?? v)}</option>`;
+export const field = (label, inner, cls = '') => `<div class="field ${cls}"><label>${esc(label)}</label>${inner}</div>`;
