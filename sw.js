@@ -1,6 +1,6 @@
 // Service worker: precaches the whole app (code, fonts, libraries, icons) so it opens instantly and works in Airplane Mode.
 // VERSION changes on every release; old caches are removed on activate.
-const VERSION = 'fmp-v2.7.0';
+const VERSION = 'fmp-v2.7.1';
 const PRECACHE = [
   './',
   './app.css',
@@ -76,10 +76,20 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
+    const scope = new URL(self.registration.scope).pathname;
+    const isApp = url.pathname === scope || url.pathname === `${scope}index.html`;
+    if (!isApp) {
+      // Opening another file of the site directly (README, a screenshot…): show that file, never store it as the app page.
+      e.respondWith(fetch(req).catch(() => caches.match(req, { ignoreSearch: true })).then((r) => r || new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } })));
+      return;
+    }
     // Cache first: the app opens instantly even on a weak signal; the cache is refreshed in the background.
     e.respondWith(caches.open(VERSION).then(async (c) => {
       const cached = await c.match('./index.html');
-      const net = fetch(req).then((res) => { if (res.ok && res.type === 'basic') c.put('./index.html', res.clone()); return res; }).catch(() => null);
+      const net = fetch(req).then((res) => {
+        if (res.ok && res.type === 'basic' && (res.headers.get('content-type') || '').includes('text/html')) c.put('./index.html', res.clone());
+        return res;
+      }).catch(() => null);
       return cached || (await net) || new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
     }));
     return;

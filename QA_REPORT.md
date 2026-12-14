@@ -1,4 +1,4 @@
-# QA Test Report — Factory Manager Pro v2.7 (on-device, optional encrypted sync)
+# QA Test Report — Factory Manager Pro v2.7.1 (on-device, optional encrypted sync)
 
 Run on 14 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrome via Playwright. Two suites:
 - `tests/core.test.mjs` (Node, real IndexedDB behaviour via `fake-indexeddb`): 42/42 passed. Adds multi-item production with remembered rates (atomic), pay-for-chosen-work vs other-amount allocation, and device sync (two devices merging both ways, edits, deletes, permanent-delete tombstones, encrypted cloud copy, wrong password, different owners never mixing, erase disconnects) against a simulated GitHub gist API.
@@ -16,6 +16,8 @@ Run on 14 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrom
   - phone layout and 44 px controls.
 
 **Not tested against the real GitHub from this workspace:** no GitHub key can be created here. The real-account check is step 11 of the checklist below.
+
+**v2.7.1 fix (found while checking the live site):** opening a file of the site directly (e.g. `/sw.js` or `/README.md`) in a browser that already had the app made the old service worker save that file as the app's start page, so the app showed text instead of opening. Now only the app's own page is cached as the start page, and other files open as themselves. Re-tested: open sw.js, README.md and a screenshot, then open the app → the app shows; offline → the app still opens.
 
 **v2.7 notes:**
 - Two test runs failed once each because the test clicked before the screen was ready (the receipt WhatsApp button; the sale form's second item row in `e2e_v24`). Both passed on rerun, on both the source and the flat folder. These were test-timing issues, not app errors.
