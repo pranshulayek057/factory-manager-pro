@@ -8,7 +8,7 @@ import { Sync } from './sync.js';
 import { installGlobalFeedback, fx, prefs } from './feedback.js';
 import { Lock, showLockScreen } from './lock.js';
 
-export const APP_VERSION = '2.7.1';
+export const APP_VERSION = '2.7.2';
 import { VIEWS } from './views.js';
 import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';

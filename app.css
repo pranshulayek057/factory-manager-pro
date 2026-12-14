@@ -349,8 +349,8 @@ input::file-selector-button { font: inherit; font-weight: 600; border: 0; border
   .modal-foot { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
   .toasts { bottom: calc(var(--bottomnav) + 18px + env(safe-area-inset-bottom)); }
   .hide-mobile { display: none !important; }
-  .chip .lbl { display: none; }
-  .chip { padding: 0; width: 44px; justify-content: center; }
+  .top-actions .chip .lbl { display: none; }
+  .top-actions .chip { padding: 0; width: 44px; justify-content: center; }
   .tabs { width: 100%; }
 }
 @media (max-width: 560px) {
@@ -724,6 +724,7 @@ input::file-selector-button { font: inherit; font-weight: 600; border: 0; border
 /* v2.5.1: Total Expenses page */
 .period-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 14px; scrollbar-width: none; }
 .period-chips::-webkit-scrollbar { display: none; }
+.period-chips .chip { flex: none; width: auto; padding: 0 14px; justify-content: center; }
 .period-chips .chip.on { background: var(--a-grad); color: #fff; border-color: transparent; box-shadow: 0 8px 18px -10px color-mix(in srgb, var(--a-600) 80%, transparent); }
 .ledger-month { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 18px 0 2px; padding: 10px 14px; border-radius: 12px;
   background: var(--a-50); color: var(--a-700, var(--a-600)); font-weight: 800; font-size: .95rem; position: sticky; top: 0; z-index: 1; }
@@ -861,3 +862,10 @@ input.readonly { background: var(--surface-3); font-weight: 800; }
 @media (max-width: 720px) { .sync-state { grid-template-columns: minmax(0, 1fr); } }
 .hs-wrap.can-left > .hs-track { padding-left: 44px; } .hs-wrap.can-right > .hs-track { padding-right: 44px; }
 .hs-wrap > .hs-track { scroll-padding-inline: 44px; }
+.hs-wrap > .period-chips { padding-bottom: 2px; }
+.hs-wrap:has(> .period-chips) { margin-bottom: 12px; }
+/* arrows are for mouse screens; on touch screens the rows are simply swiped */
+@media (hover: none) and (pointer: coarse) {
+  .hs-arrow { display: none !important; }
+  .hs-wrap.can-left > .hs-track { padding-left: 2px; } .hs-wrap.can-right > .hs-track { padding-right: 2px; }
+}
