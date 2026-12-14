@@ -4,7 +4,7 @@
 |---|---|---|
 | PIN lock | The PIN stops other people from opening the app on your device. The data inside the browser is not itself encrypted: someone with your unlocked device and technical skills (browser developer tools) could still read it. If you forget both the PIN and the recovery code, the only way back in is to erase the device and restore a backup. | Keep the recovery code safe. Use password-protected backups for files you store or share. |
 | Updating from v2.0/2.1 | Those versions don't have auto-update, so the first switch needs one manual close and reopen (or Ctrl+Shift+R). | From v2.2 onward it's automatic. |
-| Device sync (v2.7) | Optional. It needs a free GitHub account and a one-time GitHub key with only the “gist” permission. Without sync, data lives only in the browser on each device. | Settings → **Sync between devices**. Without sync, move data with **Export / Restore backup**. Keep weekly backups either way. |
+| Device sync | Optional. **Sign in with Google** (recommended, v2.8) or GitHub. Without sync, data lives only in the browser on each device. | Settings → **Sync between devices**. Without sync, move data with **Export / Restore backup**. |
 | Browser storage | Clearing browser/site data, or uninstalling the browser, deletes the app's data. iPhone may clear storage of apps not opened for several weeks. | Install the app, open it regularly, keep backup files outside the phone. |
 | Two devices editing the SAME record | Sync keeps the most recently saved version of that record (going by each device's clock). It does not merge the fields. New entries made on both devices are always kept. | Keep the date/time on your phone and PC set automatically. Avoid editing the same entry on two devices at the same moment. |
 | Hindi in PDF | PDF receipts use built-in PDF fonts: `₹` prints as `Rs.` and Hindi names as `?`. | Use the **PNG/JPG** receipt for Hindi names — it shows ₹ and Hindi correctly. |
@@ -42,3 +42,22 @@
 - **Your GitHub key is stored only on the device you paste it into.** If a device is lost:
   1. Delete the key on GitHub (Settings → Developer settings → Tokens).
   2. Create a new key and connect your other devices again.
+
+## Sign in with Google sync (v2.8)
+- **Where the data is kept:** a free Firebase (Google) project owned by the app's publisher. It is **encrypted with each owner's sync password** before it leaves the device, and the security rules below let each Google account reach only its own folder. Neither the publisher nor Google can read the data.
+- **Free limits:** Google's free Spark plan allows 1 GiB of stored data, 50,000 reads/day and 20,000 writes/day for the whole project. A factory's data plus 15 backups is usually a few MB, and each device uses a few hundred operations a day. If the limits were ever reached, sync pauses until the next day. Nothing is charged, because the project has no billing account.
+- **The sign-in screen shows the publisher's support email,** because Google requires one for apps that use "Sign in with Google".
+- **Sign-in leaves the app briefly:** you go to Google's own page and come back, once per device. If you sign out of Google everywhere, or remove the app's access in your Google account, the app asks you to sign in again.
+- **Restore** brings back how everything looked on the backup day. Entries made later go to the Recycle bin, and bill photos are not part of cloud backups.
+- **Firestore security rules** (already published in the project):
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+```

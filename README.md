@@ -1,4 +1,4 @@
-# Factory Manager Pro 2.7
+# Factory Manager Pro 2.8
 
 A colourful, offline app for garment factory owners. It covers workers, attendance, piece-rate production, worker payments with receipts, **sales bills with customer dues**, **inventory (stock / raw material) with a profit dashboard**, an **Expense Ledger** of every expense, and a cashbook. It works on Android, iPhone and Windows/Mac, in English or हिन्दी.
 
@@ -6,7 +6,22 @@ A colourful, offline app for garment factory owners. It covers workers, attendan
 
 ![PC dashboard](./pc-dashboard.png)
 
-## What's new in 2.7
+## What's new in 2.8
+- **🔄 Sync with "Sign in with Google" (Settings → Sync between devices):**
+  - **Sign in once per device:** tap **Sign in with Google**, choose a sync password, and stay signed in for months. Sync keeps running in the background with no pop-ups.
+  - **Shared or separate:** the same Google account on PC + phone means the same data. A different Google account means separate data. There is no limit on the number of users.
+  - **Private:** data is encrypted on the device with your sync password before upload, and each Google account can reach only its own folder.
+  - **Free:** runs on Google's free Firebase plan, with no card and no subscription.
+- **🗓️ Automatic cloud backups:** one encrypted backup per day. The last 7 days and 8 weekly copies are kept.
+  - Settings → Sync → **Cloud backups** → **Restore** puts everything back as it was on that day, on all devices. Entries made after that day move to the Recycle bin, so nothing is lost.
+  - **Download** saves the backup as a normal backup file.
+- **GitHub sync still works.** It is now under "Use GitHub instead (advanced)".
+- **Fixes:**
+  - The Today / This week / This month buttons are readable on phones.
+  - App updates always download fresh files.
+  - Opening a file of the site directly no longer breaks the app's start page.
+
+## What came in 2.7
 - **🔄 Sync between devices (Settings → Sync between devices):**
   - **What it does:** the same data on your phone and PC. Changes appear on the other device by themselves: after every change, every minute while the app is open, and whenever you come back to the app.
   - **Free and private:** your data is encrypted with your own sync password and kept in a secret place in **your own** GitHub account. Each owner has their own account and password, so data from two owners can never mix.
@@ -151,7 +166,7 @@ Everything is in **one flat folder (no subfolders)**:
 | Lock the app with a PIN | Settings → **Security & PIN lock** (🔒 button in the top bar locks instantly) |
 | Get the newest version | Automatic. Or Settings → About → **Check for updates** / **Reload app** |
 | Colour theme, dark mode, language, sound, vibration | Settings → Appearance |
-| Same data on phone and PC (automatic) | Settings → 🔄 Sync between devices |
+| Same data on phone and PC (automatic) | Settings → 🔄 Sync between devices → Sign in with Google |
 | Backup / move data to another phone or PC | Settings → Export JSON backup → Restore / merge backup on the other device |
 
 **Accounting basis.** A worker payment automatically creates **one** linked "Labour / Worker Payment" factory expense. Editing or reversing the payment updates that expense, so nothing is counted twice. Unpaid earnings show as **Outstanding payables**. Receipts save their figures when the payment is recorded, so a re-download always matches the one you gave the worker.
@@ -162,7 +177,15 @@ Everything is in **one flat folder (no subfolders)**:
 - Never clear browser "site data" for github.io — that deletes the app's data.
 
 ## 4. Tests
-42 logic tests and 176 browser checks (44 + 21 + 41 + 37 + 33), all passing, including a real "publish a new version while the app is open" update test (see `QA_REPORT.md`). Known limitations are in `KNOWN_LIMITATIONS.md`.
+44 logic tests and 193 browser checks (44 + 21 + 41 + 37 + 33 + 17), all passing, including a real "publish a new version while the app is open" update test (see `QA_REPORT.md`). Known limitations are in `KNOWN_LIMITATIONS.md`.
 
 ## Licences
 App: MIT. Bundled: Chart.js and jsPDF (MIT); Inter, Plus Jakarta Sans and Noto Sans Devanagari fonts (SIL OFL, see `LICENSE-*`).
+
+## Google sync on another website (only if you host this app somewhere else)
+The file `cloud-config.js` holds the public IDs of the free Firebase project that powers "Sign in with Google". These are not secrets: access is protected by the project's security rules and by each owner's sync password. If you host the app on a different website:
+1. Create your own free Firebase project.
+2. Enable **Google** sign-in and add your site to **Authorised domains**.
+3. Create a **Firestore** database and paste the security rules from `KNOWN_LIMITATIONS.md`.
+4. In Google Cloud → Credentials → Web client, add your site as a JavaScript origin, and add its app URL as a redirect URI.
+5. Put the project's API key, project ID and Web client ID in `cloud-config.js`.

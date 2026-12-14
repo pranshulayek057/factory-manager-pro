@@ -1,17 +1,18 @@
 // Device sync (PC ↔ phone ↔ tablet) — free, private, no server of our own.
 //
 // How it works
-// • Each owner keeps ONE secret GitHub Gist in their OWN GitHub account. The app reaches it with a key
-//   (a GitHub token with only the "gist" permission) that the owner creates and pastes on each device.
-//   Nothing is hard-coded in the app: no key, no account, no server.
-// • Everything in the gist is encrypted on the device (AES-256-GCM, key from the owner's sync password via
-//   PBKDF2-SHA256). GitHub, or anyone who finds the gist, sees only scrambled text.
+// • Two places can hold the cloud copy:
+//   – "Sign in with Google" (recommended): Firebase (Google) under the signed-in account, see gcloud.js;
+//   – GitHub: ONE secret Gist in the owner's OWN GitHub account, reached with a "gist"-only key.
+// • Everything in the cloud is encrypted on the device (AES-256-GCM, key from the owner's sync password via
+//   PBKDF2-SHA256). Google, GitHub, or anyone who finds the data sees only scrambled text.
 // • Merging is record-by-record: the most recently changed version of each record wins, deletions travel
 //   as "deleted" flags, and permanently deleted records travel as tombstones. Two devices adding entries
 //   at the same time both keep their entries — nothing is overwritten wholesale.
 // • A different owner = a different GitHub account, gist and password → their data can never mix.
 import { b64, unb64, randomBytes, PBKDF2_ITERATIONS } from './secure.js';
 import { COLLECTIONS } from './db.js';
+import { GoogleCloudProvider, CloudError } from './gcloud.js';
 
 export const API = 'https://api.github.com';
 export const GIST_DESC = 'Factory Manager Pro — encrypted sync (do not edit)';
@@ -92,41 +93,92 @@ export function deviceLabel(ua = globalThis.navigator?.userAgent || '') {
   return `${os} ${kind}`;
 }
 
+// ---------------------------------------------------------------- GitHub storage provider
+class GitHubProvider {
+  constructor(cfg) { this.cfg = cfg; this.kind = 'github'; this.gist = null; }
+  async whoAmI() { const u = await gh(this.cfg, '/user'); return { login: u?.login || '' }; }
+  async readMeta() {
+    if (!this.cfg.gistId) { const g = await findGist(this.cfg); if (!g) return null; this.cfg.gistId = g.id; }
+    this.gist = await gh(this.cfg, `/gists/${this.cfg.gistId}`);
+    if (!this.gist.files?.[META_FILE]) return null;
+    return { meta: JSON.parse(await fileText(this.gist.files[META_FILE])), version: 'gist' };
+  }
+  _parts() { return Object.keys(this.gist?.files || {}).filter((n) => n.startsWith(DATA_PREFIX)).sort((a, b) => parseInt(a.slice(DATA_PREFIX.length), 10) - parseInt(b.slice(DATA_PREFIX.length), 10)); }
+  async readData() { return (await Promise.all(this._parts().map((n) => fileText(this.gist.files[n])))).join(''); }
+  async write(meta, text) {
+    const files = {}; const n = Math.max(1, Math.ceil(text.length / CHUNK));
+    for (let i = 0; i < n; i++) files[`${DATA_PREFIX}${i}.txt`] = { content: text.slice(i * CHUNK, (i + 1) * CHUNK) };
+    for (const old of this._parts()) if (!files[old]) files[old] = null;
+    files[META_FILE] = { content: JSON.stringify(meta) };
+    if (!this.cfg.gistId) { const g = await gh(this.cfg, '/gists', { method: 'POST', body: { description: GIST_DESC, public: false, files } }); this.cfg.gistId = g.id; return; }
+    await gh(this.cfg, `/gists/${this.cfg.gistId}`, { method: 'PATCH', body: { files } });
+  }
+}
+
 // ---------------------------------------------------------------- engine
+const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** Which automatic backups to keep: every day of the last 7 days + the newest of each of the last 8 weeks. */
+export function backupsToKeep(ids, today = isoDay()) {
+  const t = Date.parse(today); const keep = new Set(); const weeks = new Map();
+  for (const id of [...ids].sort().reverse()) {
+    const age = Math.round((t - Date.parse(id)) / 86400000);
+    if (age < 7) { keep.add(id); continue; }
+    const wk = Math.floor(age / 7);
+    if (wk <= 8 && !weeks.has(wk)) { weeks.set(wk, id); keep.add(id); }
+  }
+  return keep;
+}
+
 export class Sync {
   constructor(store, ns) { this.store = store; this.ns = ns; this.running = null; this.listeners = new Set(); this.state = { status: 'off' }; }
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   _set(patch) { this.state = { ...this.state, ...patch }; for (const fn of this.listeners) { try { fn(this.state); } catch (e) { console.error(e); } } }
 
   async config() { return this.store.getMeta('sync', null); }
-  async enabled() { return Boolean((await this.config())?.gistId); }
+  async enabled() { const c = await this.config(); return Boolean(c && (c.provider === 'google' || c.gistId)); }
+  _provider(cfg) { return cfg.provider === 'google' ? new GoogleCloudProvider(this.store) : new GitHubProvider({ token: cfg.token, gistId: cfg.gistId }); }
 
-  /** Connect this device. Finds the owner's existing cloud copy (and checks the password) or creates a new one. */
-  async connect({ token, password, deviceName }) {
-    token = String(token || '').trim(); password = String(password || '');
-    if (!/^(ghp_|github_pat_|gho_)[A-Za-z0-9_]{20,}$/.test(token)) throw new SyncError('That does not look like a GitHub key (it starts with ghp_ or github_pat_)', 'format');
+  /** Shared by both providers: find the owner's cloud copy (check the password) or start a new one. */
+  async _attach(provider, password) {
+    password = String(password || '');
     if (password.length < 6) throw new SyncError('Sync password must be at least 6 characters', 'format');
-    const cfg = { token };
-    const user = await gh(cfg, '/user');
-    let gist = await findGist(cfg);
+    const who = await provider.whoAmI();
+    const found = await provider.readMeta();
     let key; let meta;
-    if (gist) {
-      gist = await gh(cfg, `/gists/${gist.id}`);
-      meta = JSON.parse(await fileText(gist.files[META_FILE]));
+    if (found) {
+      meta = found.meta;
       key = await deriveKey(password, meta.salt, meta.iterations);
       if ((await open(key, meta.check)) !== CHECK_TEXT) throw new SyncError('Wrong sync password — use the same password you chose on your first device', 'password');
     } else {
       const salt = b64(randomBytes(16));
       key = await deriveKey(password, salt);
       meta = { app: 'factory-manager-pro', v: 1, syncId: b64(randomBytes(12)), salt, iterations: PBKDF2_ITERATIONS, check: await seal(key, CHECK_TEXT), createdAt: new Date().toISOString() };
-      gist = await gh(cfg, '/gists', { method: 'POST', body: { description: GIST_DESC, public: false, files: { [META_FILE]: { content: JSON.stringify(meta) }, [`${DATA_PREFIX}0.txt`]: { content: await seal(key, { v: 1, records: [], tomb: {} }) } } } });
+      await provider.write({ ...meta, fp: '', records: 0 }, await seal(key, { v: 1, records: [], tomb: {} }), null, null);
     }
-    await this.store.setMeta('sync', { gistId: gist.id, token, key: await exportKey(key), login: user?.login || '', syncId: meta.syncId, device: deviceName || deviceLabel(), connectedAt: new Date().toISOString() });
-    this._set({ status: 'idle', login: user?.login || '' });
+    return { who, key, meta };
+  }
+
+  /** GitHub: connect with a "gist" key + sync password. */
+  async connect({ token, password, deviceName }) {
+    token = String(token || '').trim();
+    if (!/^(ghp_|github_pat_|gho_)[A-Za-z0-9_]{20,}$/.test(token)) throw new SyncError('That does not look like a GitHub key (it starts with ghp_ or github_pat_)', 'format');
+    const p = new GitHubProvider({ token });
+    const { who, key, meta } = await this._attach(p, password);
+    await this.store.setMeta('sync', { provider: 'github', gistId: p.cfg.gistId, token, key: await exportKey(key), login: who.login, syncId: meta.syncId, device: deviceName || deviceLabel(), connectedAt: new Date().toISOString() });
+    this._set({ status: 'idle', login: who.login, error: '' });
     return this.syncNow({ reason: 'connect' });
   }
 
-  async disconnect() { await this.store.setMeta('sync', null); this._set({ status: 'off', error: '', lastSync: null }); }
+  /** Google: after "Sign in with Google", choose / enter the sync password. */
+  async connectGoogle({ password, deviceName }) {
+    const p = new GoogleCloudProvider(this.store);
+    const { who, key, meta } = await this._attach(p, password);
+    await this.store.setMeta('sync', { provider: 'google', key: await exportKey(key), login: who.login, syncId: meta.syncId, device: deviceName || deviceLabel(), connectedAt: new Date().toISOString() });
+    this._set({ status: 'idle', login: who.login, error: '' });
+    return this.syncNow({ reason: 'connect' });
+  }
+
+  async disconnect() { await this.store.setMeta('sync', null); await this.store.setMeta('syncLast', null); this._set({ status: 'off', error: '', lastSync: null }); }
 
   /** Pull → merge → push (only if something changed). Safe to call often; runs one at a time. */
   syncNow(opts = {}) {
@@ -147,44 +199,81 @@ export class Sync {
 
   async _run({ reason = 'auto' } = {}) {
     const cfg = await this.config();
-    if (!cfg?.gistId) { this._set({ status: 'off' }); return { ok: false, off: true }; }
+    if (!cfg || !(cfg.provider === 'google' || cfg.gistId)) { this._set({ status: 'off' }); return { ok: false, off: true }; }
     if (globalThis.navigator && navigator.onLine === false) { this._set({ status: 'offline', error: 'Offline — will sync when back online' }); return { ok: false, offline: true }; }
     this._set({ status: 'syncing', reason });
     try {
-      const key = await importKey(cfg.key);
-      const gist = await gh(cfg, `/gists/${cfg.gistId}`);
-      const meta = JSON.parse(await fileText(gist.files[META_FILE]));
-      if (meta.syncId !== cfg.syncId) throw new SyncError('The cloud copy was replaced from another device — connect this device again', 'replaced');
-      const parts = Object.keys(gist.files).filter((n) => n.startsWith(DATA_PREFIX)).sort((a, b) => parseInt(a.slice(DATA_PREFIX.length), 10) - parseInt(b.slice(DATA_PREFIX.length), 10));
-      let remote = { records: [], tomb: {} };
-      const joined = (await Promise.all(parts.map((n) => fileText(gist.files[n])))).join('');
-      if (joined) remote = await open(key, joined);
-      // 1) merge remote into this device
-      const res = await this.store.mergeRemote(this.ns, remote.records || [], remote.tomb || {});
-      // 2) push if the cloud copy is missing anything this device has
-      const local = await this._snapshot();
-      const fpLocal = await Sync.fingerprint(local);
-      const fpRemote = await Sync.fingerprint({ records: remote.records || [], tomb: remote.tomb || {} });
-      let pushed = false;
-      if (fpLocal !== fpRemote) {
-        const text = await seal(key, { v: 1, at: new Date().toISOString(), device: cfg.device, records: local.records, tomb: local.tomb });
-        const files = {};
-        const n = Math.max(1, Math.ceil(text.length / CHUNK));
-        for (let i = 0; i < n; i++) files[`${DATA_PREFIX}${i}.txt`] = { content: text.slice(i * CHUNK, (i + 1) * CHUNK) };
-        for (const old of parts) if (!files[old]) files[old] = null; // remove leftover chunks
-        files[META_FILE] = { content: JSON.stringify({ ...meta, updatedAt: new Date().toISOString(), lastDevice: cfg.device, records: local.records.length }) };
-        await gh(cfg, `/gists/${cfg.gistId}`, { method: 'PATCH', body: { files } });
-        pushed = true;
+      let out;
+      for (let attempt = 1; ; attempt++) {
+        try { out = await this._once(cfg); break; } catch (e) { if (e.code === 'conflict' && attempt < 4) { await new Promise((r) => setTimeout(r, 300 * attempt)); continue; } throw e; }
       }
-      const at = new Date().toISOString();
-      await this.store.setMeta('syncLast', { at, pulled: res.written + res.removed, pushed, lastDevice: meta.lastDevice || '' });
-      this._set({ status: 'ok', error: '', lastSync: at, pulled: res.written + res.removed, pushed, lastDevice: meta.lastDevice || '' });
-      return { ok: true, pulled: res.written + res.removed, pushed };
+      this._set({ status: 'ok', error: '', code: '', lastSync: out.at, pulled: out.pulled, pushed: out.pushed, lastDevice: out.lastDevice });
+      return { ok: true, pulled: out.pulled, pushed: out.pushed };
     } catch (e) {
-      const err = e instanceof SyncError ? e : new SyncError(e.message || String(e), 'error');
+      const err = e instanceof SyncError ? e : e instanceof CloudError ? new SyncError(e.message, e.code) : new SyncError(e.message || String(e), 'error');
       this._set({ status: err.code === 'offline' ? 'offline' : 'error', error: err.message, code: err.code });
       if (reason === 'connect' || reason === 'manual') throw err;
       return { ok: false, error: err.message, code: err.code };
     }
+  }
+
+  async _once(cfg) {
+    const key = await importKey(cfg.key);
+    const provider = this._provider(cfg);
+    const found = await provider.readMeta();
+    if (!found) throw new SyncError('Cloud copy not found (it may have been deleted) — connect this device again', 'missing');
+    const { meta, version } = found;
+    if (meta.syncId !== cfg.syncId) throw new SyncError('The cloud copy was replaced from another device — connect this device again', 'replaced');
+    const last = (await this.store.getMeta('syncLast', null)) || {};
+    // 1) bring in what other devices saved (skipped when the cloud has not changed since our last sync)
+    let remote = null; let pulled = 0;
+    if (!meta.fp || meta.fp !== last.remoteFp) {
+      const joined = await provider.readData(meta);
+      remote = joined ? await open(key, joined) : { records: [], tomb: {} };
+      const res = await this.store.mergeRemote(this.ns, remote.records || [], remote.tomb || {});
+      pulled = res.written + res.removed;
+    }
+    // 2) send this device's changes if the cloud copy is missing any
+    const local = await this._snapshot();
+    const fpLocal = await Sync.fingerprint(local);
+    let pushed = false; let remoteFp = meta.fp;
+    let text = null;
+    if (fpLocal !== meta.fp) {
+      text = await seal(key, { v: 1, at: new Date().toISOString(), device: cfg.device, records: local.records, tomb: local.tomb });
+      await provider.write({ ...meta, fp: fpLocal, updatedAt: new Date().toISOString(), lastDevice: cfg.device, records: local.records.length }, text, version, meta);
+      pushed = true; remoteFp = fpLocal;
+    }
+    const at = new Date().toISOString();
+    // 3) one automatic, encrypted backup per day (Google only), keeping 7 daily + 8 weekly copies
+    let backupAt = last.backupDay || '';
+    if (provider.writeBackup && backupAt !== isoDay()) {
+      try {
+        const list = await provider.listBackups();
+        if (!list.some((b) => b.id === isoDay())) {
+          if (!text) text = await seal(key, { v: 1, at, device: cfg.device, records: local.records, tomb: local.tomb });
+          await provider.writeBackup(isoDay(), text, { at, records: local.records.length, device: cfg.device });
+          list.unshift({ id: isoDay() });
+        }
+        const keep = backupsToKeep(list.map((b) => b.id));
+        for (const b of list) if (!keep.has(b.id)) await provider.deleteBackup(b);
+        backupAt = isoDay();
+      } catch (e) { if (e.code === 'auth' || e.code === 'offline') throw e; /* a failed backup never blocks sync; retried next time */ }
+    }
+    await this.store.setMeta('syncLast', { at, pulled, pushed, lastDevice: pushed ? cfg.device : (meta.lastDevice || ''), remoteFp, backupDay: backupAt });
+    return { at, pulled, pushed, lastDevice: pushed ? cfg.device : (meta.lastDevice || '') };
+  }
+
+  // ---- automatic backups (Google)
+  async listBackups() { const cfg = await this.config(); const p = cfg && this._provider(cfg); return p?.listBackups ? p.listBackups() : []; }
+  async readBackup(b) {
+    const cfg = await this.config(); const key = await importKey(cfg.key);
+    return open(key, await this._provider(cfg).readBackup(b));
+  }
+  /** Puts this device back to the state of a backup. Entries added after it go to the Recycle bin (not lost). */
+  async restoreBackup(b) {
+    const snap = await this.readBackup(b);
+    const res = await this.store.restoreSnapshot(this.ns, snap.records || [], { group: `restore_${b.id}_${Date.now()}`, label: `Added after the ${b.id} backup` });
+    this.syncNow({ reason: 'restore' });
+    return res;
   }
 }

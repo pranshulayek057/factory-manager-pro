@@ -8,6 +8,7 @@ import { listEditor } from './lists.js';
 import { walletSeg } from './common.js';
 import { Lock, AUTO_LOCK_OPTIONS } from './lock.js';
 import { validPin, encryptJSON, decryptJSON } from './secure.js';
+import { startGoogleSignIn, signedInAs, googleSignOut, cloudConfigured, GoogleCloudProvider } from './gcloud.js';
 
 export function render(v, ctx) {
   const { S, theme } = ctx; const s = S.settings;
@@ -263,25 +264,70 @@ export function ago(iso) {
   const h = Math.round(m / 60); if (h < 24) return `${h} ${t('hrAgo')}`; return new Date(iso).toLocaleString();
 }
 async function syncCard(box, ctx) {
-  const { S } = ctx; const sync = S.sync;
-  const cfg = await sync.config(); const st = sync.state; const last = await S.repo.store.getMeta('syncLast', null);
+  const { S } = ctx; const sync = S.sync; const store = S.repo.store; globalThis.__fmpStore = store;
+  const cfg = await sync.config(); const st = sync.state; const last = await store.getMeta('syncLast', null);
   const head = (on) => `<div class="card-head"><h2>🔄 ${t('deviceSync')}</h2><span class="badge ${on ? (st.status === 'error' ? 'warn' : 'good') : ''}">${on ? (st.status === 'error' ? t('syncProblem') : t('on')) : t('off')}</span></div>`;
-  if (!cfg?.gistId) {
+  const rerun = () => syncCard(box, ctx);
+  if (!box._unsub) {
+    box._unsub = sync.on((st2) => {
+      if (!document.body.contains(box)) { box._unsub?.(); return; }
+      const nowOn = st2.status !== 'off';
+      // Connected and still connected: update only the changing bits (buttons stay where they are)
+      if (box.dataset.mode === 'on' && nowOn) { patchConnected(box, st2); return; }
+      if (box.querySelector('input:focus') || document.querySelector('.modal-bg')) return;
+      if ((box.dataset.mode === 'on') !== nowOn || box.dataset.mode !== 'on') rerun();
+    });
+  }
+
+  // ---------------- not connected
+  box.dataset.mode = (cfg && (cfg.provider === 'google' || cfg.gistId)) ? 'on' : 'off';
+  if (!(cfg && (cfg.provider === 'google' || cfg.gistId))) {
+    const who = await signedInAs(store);
+    if (who) { // signed in with Google, sync password still to be chosen
+      box.innerHTML = `${head(false)}
+        <div class="g-who"><span class="g-logo">G</span><div><small>${t('signedInAs')}</small><b>${esc(who.email || who.name || 'Google')}</b></div><button type="button" class="btn sm" id="gOut">${t('useAnotherAccount')}</button></div>
+        <div id="gPw"><p class="hint">⏳ ${t('checkingCloud')}</p></div>`;
+      box.querySelector('#gOut').onclick = async () => { await googleSignOut(store); rerun(); };
+      let exists = null; let err = '';
+      try { exists = Boolean(await new GoogleCloudProvider(store).readMeta()); } catch (e) { err = e.message; }
+      const pw = box.querySelector('#gPw'); if (!pw) return;
+      if (err) { pw.innerHTML = `<div class="banner warn">${esc(err)}</div><div class="btn-row"><button type="button" class="btn" id="gRetry">🔄 ${t('tryAgain')}</button></div>`; pw.querySelector('#gRetry').onclick = rerun; return; }
+      pw.innerHTML = `<form id="gForm" class="form" autocomplete="off">
+          <p class="full hint">${exists ? t('enterSyncPwExisting') : t('chooseSyncPwNew')}</p>
+          <div class="field ${exists ? 'full' : ''}"><label>${t('syncPassword')}</label><input name="pw" type="password" autocomplete="${exists ? 'current-password' : 'new-password'}" minlength="6" required placeholder="${t('min6')}"></div>
+          ${exists ? '' : `<div class="field"><label>${t('syncPassword2')}</label><input name="pw2" type="password" autocomplete="new-password" minlength="6" required></div>`}
+          <p class="hint full">${t('syncPwHint')}</p>
+          <div class="btn-row full"><button class="btn primary" type="submit" id="gGo">🔄 ${t('connectSync')}</button></div>
+          <p class="hint full err" id="gErr" hidden></p></form>`;
+      const f = pw.querySelector('#gForm');
+      f.onsubmit = async (e) => {
+        e.preventDefault(); const er = f.querySelector('#gErr'); er.hidden = true;
+        if (!exists && f.pw.value !== f.pw2.value) { er.textContent = t('pwMismatch'); er.hidden = false; return; }
+        const btn = f.querySelector('#gGo'); btn.disabled = true; btn.textContent = `⏳ ${t('connecting')}`;
+        try { const r = await sync.connectGoogle({ password: f.pw.value }); S.syncOn = true; ctx.fx?.success?.(); toast(`${t('syncConnected')}${r?.pulled ? ` · ${r.pulled} ${t('entriesReceived')}` : ''}`, 'good'); await ctx.reload(); rerun(); }
+        catch (x) { er.textContent = x.message; er.hidden = false; btn.disabled = false; btn.textContent = `🔄 ${t('connectSync')}`; }
+      };
+      return;
+    }
     box.innerHTML = `${head(false)}
-      <p class="muted small">${t('syncIntro')}</p>
-      <ol class="sync-steps">
-        <li><b>${t('syncStep1')}</b> <a href="https://github.com/signup" target="_blank" rel="noopener">github.com/signup</a> <span class="muted small">(${t('syncStep1b')})</span></li>
-        <li><b>${t('syncStep2')}</b><div class="btn-row" style="margin:6px 0"><a class="btn sm" href="${TOKEN_URL}" target="_blank" rel="noopener">${icon('lock')} ${t('createKey')}</a></div><span class="muted small">${t('syncStep2b')}</span></li>
-        <li><b>${t('syncStep3')}</b></li>
-      </ol>
-      <form id="syncForm" class="form" autocomplete="off" style="margin-top:6px">
-        <div class="field full"><label>${t('githubKey')}</label><input name="token" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_…" required></div>
-        <div class="field"><label>${t('syncPassword')}</label><input name="pw" type="password" autocomplete="new-password" minlength="6" required placeholder="${t('min6')}"></div>
-        <div class="field"><label>${t('syncPassword2')}</label><input name="pw2" type="password" autocomplete="new-password" minlength="6" required></div>
-        <p class="hint full">${t('syncPwHint')}</p>
-        <div class="btn-row full"><button class="btn primary" type="submit" id="syncGo">🔄 ${t('connectSync')}</button></div>
-        <p class="hint full err" id="syncErr" hidden></p>
-      </form>`;
+      <p class="muted small">${t('syncIntroGoogle')}</p>
+      ${cloudConfigured() ? `<button type="button" class="btn g-btn" id="gIn"><span class="g-logo">G</span> ${t('signInGoogle')}</button>
+        <ul class="sync-points"><li>✅ ${t('gPoint1')}</li><li>🔐 ${t('gPoint2')}</li><li>🗓️ ${t('gPoint3')}</li><li>👥 ${t('gPoint4')}</li></ul>` : `<div class="banner warn">${t('googleNotSetUp')}</div>`}
+      <details class="gh-alt"><summary>${t('useGithubInstead')}</summary>
+        <ol class="sync-steps">
+          <li><b>${t('syncStep1')}</b> <a href="https://github.com/signup" target="_blank" rel="noopener">github.com/signup</a> <span class="muted small">(${t('syncStep1b')})</span></li>
+          <li><b>${t('syncStep2')}</b><div class="btn-row" style="margin:6px 0"><a class="btn sm" href="${TOKEN_URL}" target="_blank" rel="noopener">${icon('lock')} ${t('createKey')}</a></div><span class="muted small">${t('syncStep2b')}</span></li>
+          <li><b>${t('syncStep3')}</b></li>
+        </ol>
+        <form id="syncForm" class="form" autocomplete="off" style="margin-top:6px">
+          <div class="field full"><label>${t('githubKey')}</label><input name="token" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_…" required></div>
+          <div class="field"><label>${t('syncPassword')}</label><input name="pw" type="password" autocomplete="new-password" minlength="6" required placeholder="${t('min6')}"></div>
+          <div class="field"><label>${t('syncPassword2')}</label><input name="pw2" type="password" autocomplete="new-password" minlength="6" required></div>
+          <p class="hint full">${t('syncPwHint')}</p>
+          <div class="btn-row full"><button class="btn primary" type="submit" id="syncGo">🔄 ${t('connectSync')}</button></div>
+          <p class="hint full err" id="syncErr" hidden></p>
+        </form></details>`;
+    box.querySelector('#gIn')?.addEventListener('click', () => { try { startGoogleSignIn(); } catch (x) { toast(x.message, 'bad'); } });
     const f = box.querySelector('#syncForm');
     f.onsubmit = async (e) => {
       e.preventDefault(); const err = box.querySelector('#syncErr'); err.hidden = true;
@@ -291,31 +337,72 @@ async function syncCard(box, ctx) {
         const r = await sync.connect({ token: f.token.value, password: f.pw.value });
         S.syncOn = true; ctx.fx?.success?.();
         toast(`${t('syncConnected')}${r?.pulled ? ` · ${r.pulled} ${t('entriesReceived')}` : ''}`, 'good');
-        await ctx.reload(); syncCard(box, ctx);
+        await ctx.reload(); rerun();
       } catch (x) { err.textContent = x.message; err.hidden = false; btn.disabled = false; btn.textContent = `🔄 ${t('connectSync')}`; }
     };
     return;
   }
+
+  // ---------------- connected
+  const google = cfg.provider === 'google';
   const lastAt = st.lastSync || last?.at;
   box.innerHTML = `${head(true)}
     <div class="sync-state ${st.status}">
-      <div><small>${t('connectedAs')}</small><b>${cfg.login ? '@' + esc(cfg.login) : 'GitHub'}</b></div>
+      <div><small>${google ? t('googleAccount') : t('connectedAs')}</small><b>${google ? esc(cfg.login || 'Google') : (cfg.login ? '@' + esc(cfg.login) : 'GitHub')}</b></div>
       <div><small>${t('thisDevice')}</small><b>${esc(cfg.device || '')}</b></div>
       <div><small>${t('lastSynced')}</small><b id="syncAgo">${st.status === 'syncing' ? `⏳ ${t('syncing')}` : esc(ago(lastAt))}</b></div>
     </div>
-    ${st.error ? `<div class="banner ${st.status === 'offline' ? '' : 'warn'}" style="margin-top:10px">${esc(st.error)}</div>` : ''}
-    ${(st.lastDevice || last?.lastDevice) ? `<p class="hint">${t('lastChangeFrom')}: ${esc(st.lastDevice || last.lastDevice)}</p>` : ''}
+    <div id="syncErrBox">${errHtml(st, google)}</div>
+    <p class="hint" id="syncLastDev" ${(st.lastDevice || last?.lastDevice) ? '' : 'hidden'}>${t('lastChangeFrom')}: ${esc(st.lastDevice || last?.lastDevice || '')}</p>
     <p class="muted small" style="margin-top:8px">${t('syncAuto')}</p>
-    <div class="btn-row" style="margin-top:12px"><button class="btn primary" id="syncNow">🔄 ${t('syncNow')}</button><button class="btn" id="syncOff">${t('turnOffSync')}</button></div>`;
+    <div class="btn-row" style="margin-top:12px"><button class="btn primary" id="syncNow">🔄 ${t('syncNow')}</button><button class="btn" id="syncOff">${t('turnOffSync')}</button></div>
+    ${google ? `<details class="bk-list" id="bkBox"><summary>🗓️ ${t('cloudBackups')} <span class="muted small">(${t('cloudBackupsHint')})</span></summary><div id="bkBody"><p class="hint">⏳</p></div></details>` : `<p class="hint">${t('githubNoBackups')}</p>`}`;
+  bindAgain(box, store);
   box.querySelector('#syncNow').onclick = async (e) => {
     e.currentTarget.disabled = true;
     try { const r = await sync.syncNow({ reason: 'manual' }); toast(r?.pulled ? `${t('synced')} · ${r.pulled} ${t('entriesReceived')}` : t('synced'), 'good'); }
     catch (x) { toast(x.message, 'bad'); }
-    syncCard(box, ctx);
+    rerun();
   };
   box.querySelector('#syncOff').onclick = async () => {
     if (!(await confirmBox(t('turnOffSync'), t('turnOffSyncMsg'), t('turnOffSync')))) return;
-    await sync.disconnect(); S.syncOn = false; toast(t('syncTurnedOff')); syncCard(box, ctx);
+    await sync.disconnect(); if (google) await googleSignOut(store); S.syncOn = false; toast(t('syncTurnedOff')); rerun();
   };
-  if (!box._unsub) { box._unsub = sync.on(() => { if (document.body.contains(box)) syncCard(box, ctx); else { box._unsub?.(); } }); }
+  const bk = box.querySelector('#bkBox');
+  bk?.addEventListener('toggle', async () => {
+    if (!bk.open) return;
+    const body = bk.querySelector('#bkBody');
+    let list = [];
+    try { list = await sync.listBackups(); } catch (x) { body.innerHTML = `<div class="banner warn">${esc(x.message)}</div>`; return; }
+    if (!list.length) { body.innerHTML = `<p class="hint">${t('noBackupsYet')}</p>`; return; }
+    body.innerHTML = `<div class="table-wrap"><table><thead><tr><th>${t('date')}</th><th class="num hide-mobile">${t('entries')}</th><th></th></tr></thead><tbody>
+      ${list.map((b, i) => `<tr><td><b>${esc(b.id)}</b><div class="small muted">${esc(b.device || '')}</div></td><td class="num hide-mobile">${Number(b.records) || '—'}</td>
+        <td><div class="btn-row" style="flex-wrap:nowrap;justify-content:flex-end"><button type="button" class="btn sm" data-bdl="${i}" aria-label="${t('download')}" title="${t('download')}">${icon('download')}</button><button type="button" class="btn sm soft" data-brs="${i}">${icon('undo')} ${t('restore')}</button></div></td></tr>`).join('')}
+      </tbody></table></div><p class="hint">${t('restoreHint')}</p>`;
+    body.querySelectorAll('[data-bdl]').forEach((b) => { b.onclick = async () => {
+      try {
+        const it = list[+b.dataset.bdl]; const snap = await sync.readBackup(it);
+        const collections = {}; for (const [c, r] of snap.records || []) (collections[c] ||= []).push(r);
+        download(`FactoryManagerPro_cloud_backup_${it.id}.json`, JSON.stringify({ format: 'factory-manager-pro-backup', version: 1, exportedAt: snap.at || it.at, sourceNamespace: 'local', counts: Object.fromEntries(Object.entries(collections).map(([k, v]) => [k, v.length])), collections, blobs: [] }), 'application/json');
+      } catch (x) { toast(x.message, 'bad'); }
+    }; });
+    body.querySelectorAll('[data-brs]').forEach((b) => { b.onclick = async () => {
+      const it = list[+b.dataset.brs];
+      if (!(await confirmBox(`${t('restore')} · ${it.id}`, t('restoreConfirm').replace('{d}', it.id), t('restore')))) return;
+      try { const r = await sync.restoreBackup(it); toast(`${t('restoredMsg')} · ${it.id}${r.binned ? ` · ${r.binned} ${t('movedToBin')}` : ''}`, 'good'); await ctx.reload(); }
+      catch (x) { toast(x.message, 'bad'); }
+    }; });
+  });
+}
+
+const errHtml = (st, google) => (st.error ? `<div class="banner ${st.status === 'offline' ? '' : 'warn'}" style="margin-top:10px">${esc(st.error)}${st.code === 'auth' && google ? ` <button type="button" class="btn sm" id="gAgain">${t('signInGoogle')}</button>` : ''}</div>` : '');
+function bindAgain(box, store) { box.querySelector('#gAgain')?.addEventListener('click', async () => { await googleSignOut(store); try { startGoogleSignIn(); } catch (x) { toast(x.message, 'bad'); } }); }
+/** Refresh status text / badge / error of the connected Sync card without redrawing its buttons. */
+function patchConnected(box, st) {
+  const ag = box.querySelector('#syncAgo'); if (ag) ag.textContent = st.status === 'syncing' ? `⏳ ${t('syncing')}` : ago(st.lastSync);
+  const badge = box.querySelector('.card-head .badge'); if (badge) { badge.className = `badge ${st.status === 'error' ? 'warn' : 'good'}`; badge.textContent = st.status === 'error' ? t('syncProblem') : t('on'); }
+  const stateBox = box.querySelector('.sync-state'); if (stateBox) stateBox.className = `sync-state ${st.status}`;
+  const eb = box.querySelector('#syncErrBox'); const google = /Google/.test(box.querySelector('.sync-state small')?.textContent || '') || box.querySelector('#bkBox');
+  if (eb) { const html = errHtml(st, Boolean(google)); if (eb.innerHTML !== html) { eb.innerHTML = html; bindAgain(box, globalThis.__fmpStore); } }
+  const ld = box.querySelector('#syncLastDev'); if (ld && st.lastDevice) { ld.hidden = false; ld.textContent = `${t('lastChangeFrom')}: ${st.lastDevice}`; }
 }

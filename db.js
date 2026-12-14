@@ -152,6 +152,34 @@ export class LocalStore {
     return { written, removed };
   }
 
+  /**
+   * Restore from an automatic backup: every record becomes exactly as it was in the backup (saved as the
+   * newest version, so sync carries it to the other devices). Records created after the backup are NOT
+   * destroyed — they go to the Recycle bin under one group, so they can be brought back.
+   */
+  async restoreSnapshot(ns, records, { group, label }) {
+    const ts = nowIso();
+    const snap = new Map(); for (const [coll, r] of records) if (COLLECTIONS.includes(coll) && r?.id) snap.set(`${coll}/${r.id}`, [coll, r]);
+    const tx = this.db.transaction(['records'], 'readwrite');
+    const rs = tx.objectStore('records'); const done = txDone(tx);
+    let restored = 0; let binned = 0;
+    for (const coll of COLLECTIONS) {
+      if (coll === 'audit_logs') continue;
+      const all = await req(rs.index('ns_coll').getAll([ns, coll]));
+      for (const r of all) {
+        if (snap.has(`${coll}/${r.id}`) || r.deleted || coll === 'settings') continue;
+        rs.put({ ...r, deleted: true, deletedAt: ts, deleteGroup: group, deleteReason: 'Restore from backup', deleteLabel: label, rev: (r.rev || 0) + 1, updatedAt: ts }); binned++;
+      }
+    }
+    for (const [coll, r] of snap.values()) {
+      const local = await req(rs.get([ns, coll, r.id]));
+      rs.put({ ...clone(r), ns, coll, rev: Math.max(local?.rev || 0, r.rev || 0) + 1, updatedAt: ts }); restored++;
+    }
+    await done;
+    this.emit({ type: 'import', ns, colls: COLLECTIONS });
+    return { restored, binned };
+  }
+
   // ---------- blobs ----------
   async putBlob(ns, id, data) { const tx = this.db.transaction('blobs', 'readwrite'); tx.objectStore('blobs').put({ ns, id, data }); await txDone(tx); }
   async getBlob(ns, id) { return (await req(this.db.transaction('blobs').objectStore('blobs').get([ns, id])))?.data || null; }

@@ -1,7 +1,7 @@
-# QA Test Report — Factory Manager Pro v2.7.1 (on-device, optional encrypted sync)
+# QA Test Report — Factory Manager Pro v2.8 (on-device, optional encrypted sync)
 
 Run on 14 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrome via Playwright. Two suites:
-- `tests/core.test.mjs` (Node, real IndexedDB behaviour via `fake-indexeddb`): 42/42 passed. Adds multi-item production with remembered rates (atomic), pay-for-chosen-work vs other-amount allocation, and device sync (two devices merging both ways, edits, deletes, permanent-delete tombstones, encrypted cloud copy, wrong password, different owners never mixing, erase disconnects) against a simulated GitHub gist API.
+- `tests/core.test.mjs` (Node, real IndexedDB behaviour via `fake-indexeddb`): 44/44 passed. Adds Google/Firebase sync (two devices with the same account merging both ways, simultaneous saves rejected and retried, unchanged cloud copy not re-downloaded, encrypted storage, other accounts walled off, silent token refresh, revoked sign-in reported), automatic daily backups with 7-daily + 8-weekly retention, restore with later entries moved to the Recycle bin, multi-item production with remembered rates (atomic), pay-for-chosen-work vs other-amount allocation, and device sync (two devices merging both ways, edits, deletes, permanent-delete tombstones, encrypted cloud copy, wrong password, different owners never mixing, erase disconnects) against a simulated GitHub gist API.
 - `tests/e2e_qa.py` (Chrome against the real app over HTTP, with service worker): 44/44 checks passed.
 - `tests/e2e_v24.py` (Chrome; sales, owner funds, Cash Flow flows on desktop and a 390 px phone): 21/21 checks passed.
 - `tests/e2e_v25.py` (Chrome; inventory, supplier dues, stock out via sales, profit dashboard, Total Expenses with quick periods and month totals, optional Paid-from setting, phone layout): 41/41 checks passed.
@@ -16,6 +16,9 @@ Run on 14 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrom
   - phone layout and 44 px controls.
 
 **Not tested against the real GitHub from this workspace:** no GitHub key can be created here. The real-account check is step 11 of the checklist below.
+
+- `tests/e2e_v28.py` (Chrome, PC + 390 px phone, Google sign-in page and Firebase simulated): 17/17 checks passed. It covers the sign-in round trip, password choose/enter, wrong password refused, the phone receiving all PC data, a phone entry reaching the PC by itself, the cloud backup list, download, restore + Recycle bin, and turning sync off while keeping data.
+- **Live check on the real site** with the real Google sign-in and Firebase: see the delivery notes. The Firebase project, security rules, authorised domain and OAuth client were set up and checked in the console.
 
 **v2.7.1 fix (found while checking the live site):** opening a file of the site directly (e.g. `/sw.js` or `/README.md`) in a browser that already had the app made the old service worker save that file as the app's start page, so the app showed text instead of opening. Now only the app's own page is cached as the start page, and other files open as themselves. Re-tested: open sw.js, README.md and a screenshot, then open the app → the app shows; offline → the app still opens.
 

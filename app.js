@@ -5,10 +5,11 @@ import { debounce, esc, isoDate } from './util.js';
 import { t, setLang, getLang } from './i18n.js';
 import { icon, $, toast, destroyCharts, modal, countUp, watchScrollers } from './dom.js';
 import { Sync } from './sync.js';
+import { isSignInReturn, finishGoogleSignIn } from './gcloud.js';
 import { installGlobalFeedback, fx, prefs } from './feedback.js';
 import { Lock, showLockScreen } from './lock.js';
 
-export const APP_VERSION = '2.7.3';
+export const APP_VERSION = '2.8.0';
 import { VIEWS } from './views.js';
 import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
@@ -97,7 +98,7 @@ export const backupInfo = () => {
   const last = ls.get('fmp.lastBackup');
   const has = Object.values(S.data).some((a) => a?.length);
   const days = last ? Math.floor((Date.now() - Date.parse(last)) / 86400000) : null;
-  const due = has && (days === null || days >= 7);
+  const due = has && (days === null || days >= 7) && !S.cloudBackups; // Google sync makes a cloud backup every day
   return { last, days, due, has };
 };
 export const markBackedUp = () => { ls.set('fmp.lastBackup', new Date().toISOString()); renderStatus(); };
@@ -108,7 +109,9 @@ function scheduleSync(ms = 4000) {
   clearTimeout(syncTimer); syncTimer = setTimeout(() => { syncTimer = null; S.sync.syncNow(); }, ms);
 }
 function startSync() {
-  S.sync.on((st) => { S.syncOn = st.status !== 'off'; renderStatus(); });
+  const syncKind = async () => { const c = await S.sync.config(); S.cloudBackups = c?.provider === 'google'; };
+  syncKind();
+  S.sync.on((st) => { S.syncOn = st.status !== 'off'; syncKind().then(renderStatus); });
   store.onChange((e) => { if (e.type === 'commit' || e.type === 'import') scheduleSync(3000); });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') scheduleSync(400);
@@ -366,6 +369,14 @@ async function boot() {
   installGlobalFeedback();
   S.repo = new Repo(store, S.ns, { actor: 'owner', deviceId: S.deviceId });
   S.sync = new Sync(store, S.ns); S.syncOn = await S.sync.enabled();
+  // Coming back from Google's sign-in page: finish the sign-in, then open Settings → Sync.
+  let signInNote = null;
+  if (isSignInReturn()) {
+    try { const who = await finishGoogleSignIn(store); signInNote = [`✓ ${t('signedInAs')} ${who?.email || ''}`, 'good']; }
+    catch (e) { signInNote = [e.message, 'bad']; }
+    history.replaceState(null, '', `${location.pathname}${location.search}#/settings`);
+    try { (S.ui.settings ||= {}).scrollSync = true; } catch { /* */ }
+  }
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   setupUpdates();
   await refreshLockState();
@@ -379,6 +390,7 @@ async function boot() {
   renderView(true);
   watchScrollers();
   startSync();
+  if (signInNote) { setTimeout(() => { toast(...signInNote); document.getElementById('syncCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 500); }
   try { if (sessionStorage.getItem('fmp.justUpdated')) { sessionStorage.removeItem('fmp.justUpdated'); setTimeout(() => toast(`${t('updated')} · v${APP_VERSION} ✨`, 'good'), 600); } } catch { /* */ }
   S.today = isoDate();
   // Midnight rollover: refresh "today" figures if the app stays open
