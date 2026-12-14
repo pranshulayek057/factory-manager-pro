@@ -69,7 +69,7 @@ function history(body, ctx, st, tools) {
     </tbody></table></div>` : emptyState('No payments in this range')}`;
   bindRowActions(body, ctx);
   bindCsv(body, 'ph', `payments_${st.from}_${st.to}.csv`, ['Date', 'Receipt', 'Worker ID', 'Worker', 'Type', 'Mode', 'Amount', 'Status', 'Period from', 'Period to', 'Notes', 'Reversal reason', 'Txn ID', 'Paid from'],
-    () => list.map((p) => [p.date, p.receiptNo, p.workerCode, p.workerName, p.type, p.mode, fromPaise(p.amountPaise), p.status, p.periodFrom, p.periodTo, p.notes, p.reversal?.reason || '', p.txnId, p.type === 'adjustment' ? '' : p.paidFrom === 'owner' ? 'My pocket' : 'Factory']));
+    () => list.map((p) => [p.date, p.receiptNo, p.workerCode, p.workerName, p.type, p.mode, fromPaise(p.amountPaise), p.status, p.periodFrom, p.periodTo, p.notes, p.reversal?.reason || '', p.txnId, p.type === 'adjustment' ? '' : p.paidFrom === 'owner' ? 'Owner funds' : 'Business']));
 }
 
 function bindRowActions(body, ctx) {

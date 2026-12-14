@@ -8,7 +8,7 @@ import { uuid, nowIso, clone } from './util.js';
 export const DB_NAME = 'FactoryManagerPro_v2';
 export const DB_VERSION = 1;
 export const NS = 'local';
-export const COLLECTIONS = ['workers', 'attendance', 'production', 'payments', 'expenses_factory', 'expenses_personal', 'cashbook', 'sales', 'sale_receipts', 'audit_logs', 'settings'];
+export const COLLECTIONS = ['workers', 'attendance', 'production', 'payments', 'expenses_factory', 'expenses_personal', 'cashbook', 'sales', 'sale_receipts', 'stock_items', 'stock_moves', 'audit_logs', 'settings'];
 
 const req = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const txDone = (tx) => new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error || new Error('Transaction aborted')); });

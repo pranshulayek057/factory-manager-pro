@@ -155,7 +155,7 @@ export async function shareNative(m, kind = 'pdf') {
 
 // ================================================================ sale bills (to customers)
 /** Bill model from a sale + its payments. `upTo` is not used: a bill always shows its latest payment position. */
-export function saleBillModel(sale, status, settings) {
+export function saleBillModel(sale, status, settings, extra = {}) {
   return {
     factory: settings.factoryName || 'My Factory', address: settings.factoryAddress || '', phone: settings.factoryPhone || '', logo: settings.logo || '',
     billNo: sale.billNo, date: sale.date, customer: sale.customerName, mobile: sale.customerPhone || '',
@@ -163,6 +163,8 @@ export function saleBillModel(sale, status, settings) {
     subtotal: sale.subtotalPaise, discount: sale.discountPaise || 0, total: sale.totalPaise, received: status.received, due: Math.max(0, status.due),
     payments: status.receipts.map((r) => ({ date: r.date, amount: r.amountPaise, mode: r.mode })), notes: sale.notes || '',
     status: status.status,
+    otherDues: extra.otherDues || [], // other unpaid bills of the same customer: [{ billNo, date, due }]
+    accountDue: extra.accountDue ?? Math.max(0, status.due), // everything the customer still owes, this bill included
   };
 }
 const qtyTxt = (q) => String(Math.round(q * 1000) / 1000);
@@ -185,13 +187,13 @@ export function saleBillPdf(m) {
   y += 8; doc.setFontSize(9.5); doc.setTextColor(100); doc.text('Bill to', 12, y); doc.setTextColor(0); doc.setFont('helvetica', 'bold'); doc.text(ascii(m.customer), 32, y);
   doc.setFont('helvetica', 'normal'); if (m.mobile) { y += 5; doc.setTextColor(100); doc.text('Mobile', 12, y); doc.setTextColor(0); doc.text(m.mobile, 32, y); }
   y += 8;
-  const cols = [15, 78, 100, W - 15]; // item | qty | rate | amount(right)
+  const cols = [15, 68, 108, W - 15]; // item | qty | rate(right) | amount(right)
   const head = () => { doc.setFillColor(244, 242, 238); doc.rect(12, y - 5, W - 24, 8, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
-    doc.text('Item', cols[0], y); doc.text('Qty', cols[1], y); doc.text('Rate', cols[2], y); doc.text('Amount', cols[3], y, { align: 'right' }); doc.setFont('helvetica', 'normal'); y += 7; };
+    doc.text('Item', cols[0], y); doc.text('Qty', cols[1], y); doc.text('Rate', cols[2], y, { align: 'right' }); doc.text('Amount', cols[3], y, { align: 'right' }); doc.setFont('helvetica', 'normal'); y += 7; };
   head();
   for (const it of m.items) {
     if (y > H - 50) { doc.addPage(); y = 16; head(); }
-    doc.text(ascii(it.name).slice(0, 34), cols[0], y); doc.text(`${qtyTxt(it.qty)} ${ascii(it.unit)}`.slice(0, 14), cols[1], y); doc.text(rs(it.rate), cols[2], y); doc.text(rs(it.total), cols[3], y, { align: 'right' });
+    doc.text(ascii(it.name).slice(0, 28), cols[0], y); doc.text(`${qtyTxt(it.qty)} ${ascii(it.unit)}`.slice(0, 13), cols[1], y); doc.text(rs(it.rate), cols[2], y, { align: 'right' }); doc.text(rs(it.total), cols[3], y, { align: 'right' });
     doc.setDrawColor(225); doc.setLineWidth(0.2); doc.line(12, y + 2.2, W - 12, y + 2.2); y += 6.5;
   }
   y += 3;
@@ -201,7 +203,16 @@ export function saleBillPdf(m) {
   if (m.payments.length) {
     y += 2; doc.setFontSize(8); doc.setTextColor(90); doc.text(`Payments: ${m.payments.map((p) => `${p.date} ${rs(p.amount)} (${p.mode})`).join(';  ')}`.slice(0, 400), 12, y, { maxWidth: W - 24 }); doc.setTextColor(0); y += 8;
   }
-  if (m.notes) { doc.setFontSize(8.5); doc.setTextColor(90); doc.text(`Notes: ${ascii(m.notes)}`, 12, y, { maxWidth: W - 24 }); doc.setTextColor(0); }
+  if (m.notes) { doc.setFontSize(8.5); doc.setTextColor(90); doc.text(`Notes: ${ascii(m.notes)}`, 12, y, { maxWidth: W - 24 }); doc.setTextColor(0); y += 8; }
+  if (m.otherDues.length) {
+    if (y > H - 50 - m.otherDues.length * 5) { doc.addPage(); y = 18; }
+    doc.setFillColor(255, 247, 230); doc.rect(12, y - 4, W - 24, 9 + Math.min(8, m.otherDues.length) * 5 + 7, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(146, 64, 14); doc.text('PREVIOUS DUES', 15, y + 1); y += 6;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(60);
+    for (const o of m.otherDues.slice(0, 8)) { doc.text(`${o.billNo}  ·  ${o.date}`, 15, y); doc.text(rs(o.due), W - 15, y, { align: 'right' }); y += 5; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(146, 64, 14); doc.text('Total outstanding (all bills)', 15, y + 1.5); doc.text(rs(m.accountDue), W - 15, y + 1.5, { align: 'right' }); doc.setTextColor(0); y += 8;
+  }
+  doc.setFont('helvetica', 'normal'); doc.setTextColor(0);
   doc.setFontSize(8.5); doc.setDrawColor(120); doc.line(W - 60, H - 24, W - 14, H - 24); doc.text('Authorised signatory', W - 14, H - 19, { align: 'right' });
   doc.setFontSize(7.5); doc.setTextColor(130); doc.text('Computer-generated bill · Factory Manager Pro · Thank you for your business!', W / 2, H - 8, { align: 'center' });
   if (!m.due) { doc.setTextColor(30, 140, 80); doc.setFontSize(30); doc.setFont('helvetica', 'bold'); doc.text('PAID', W - 40, 62, { angle: 18 }); }
@@ -210,7 +221,7 @@ export function saleBillPdf(m) {
 
 export async function saleBillCanvas(m, scale = 2) {
   const W = 540; const rowH = 30;
-  const H = 470 + m.items.length * rowH + (m.discount ? 52 : 0) + (m.payments.length ? 22 + Math.min(6, m.payments.length) * 18 : 0) + (m.notes ? 34 : 0);
+  const H = 470 + m.items.length * rowH + (m.discount ? 52 : 0) + (m.payments.length ? 22 + Math.min(6, m.payments.length) * 18 : 0) + (m.notes ? 34 : 0) + (m.otherDues.length ? 64 + Math.min(8, m.otherDues.length) * 20 : 0);
   const c = document.createElement('canvas'); c.width = W * scale; c.height = H * scale;
   const g = c.getContext('2d'); g.scale(scale, scale);
   const font = (w, s) => `${w} ${s}px system-ui, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", "Nirmala UI", sans-serif`;
@@ -242,7 +253,14 @@ export async function saleBillCanvas(m, scale = 2) {
     g.fillStyle = '#7a8191'; g.font = font(700, 11); g.fillText('PAYMENTS RECEIVED', 28, y); y += 18; g.font = font(400, 12);
     for (const p of m.payments.slice(0, 6)) { g.fillText(`${p.date} · ${fmtINR(p.amount)} · ${p.mode}`, 28, y); y += 18; }
   }
-  if (m.notes) { g.fillStyle = '#5b6372'; g.font = font(400, 12); wrap(g, `Notes: ${m.notes}`, 28, y + 8, W - 56, 16); }
+  if (m.notes) { g.fillStyle = '#5b6372'; g.font = font(400, 12); wrap(g, `Notes: ${m.notes}`, 28, y + 8, W - 56, 16); y += 34; }
+  if (m.otherDues.length) {
+    const n = Math.min(8, m.otherDues.length); const bh = 54 + n * 20;
+    g.fillStyle = '#fff7e6'; g.fillRect(28, y, W - 56, bh); g.fillStyle = '#f59e0b'; g.fillRect(28, y, 4, bh);
+    g.fillStyle = '#92400e'; g.font = font(800, 11.5); g.fillText('PREVIOUS DUES', 42, y + 20); let yy = y + 40; g.font = font(500, 12.5); g.fillStyle = '#4b5363';
+    for (const o of m.otherDues.slice(0, n)) { g.fillText(`${o.billNo} · ${o.date}`, 42, yy); g.textAlign = 'right'; g.fillText(fmtINR(o.due), W - 42, yy); g.textAlign = 'left'; yy += 20; }
+    g.fillStyle = '#92400e'; g.font = font(800, 14); g.fillText('Total outstanding (all bills)', 42, yy + 2); g.textAlign = 'right'; g.fillText(fmtINR(m.accountDue), W - 42, yy + 2); g.textAlign = 'left';
+  }
   g.textAlign = 'center'; g.fillStyle = '#9aa0ab'; g.font = font(400, 10); g.fillText('Computer-generated bill · Factory Manager Pro · Thank you!', W / 2, H - 16); g.textAlign = 'left';
   if (!m.due) { g.save(); g.translate(W - 110, 170); g.rotate(-0.3); g.strokeStyle = 'rgba(21,128,61,.55)'; g.lineWidth = 3; g.strokeRect(-56, -24, 112, 40); g.fillStyle = 'rgba(21,128,61,.7)'; g.font = font(800, 26); g.textAlign = 'center'; g.fillText('PAID', 0, 6); g.restore(); }
   return c;
@@ -252,7 +270,8 @@ export function saleWhatsappText(m) {
   return [`*${m.factory}* — Bill ${m.billNo}`, `Date: ${m.date}`, `To: ${m.customer}`, '',
     ...m.items.map((i) => `• ${i.name}: ${qtyTxt(i.qty)} ${i.unit} × ${fmtINR(i.rate)} = ${fmtINR(i.total)}`), '',
     ...(m.discount ? [`Subtotal: ${fmtINR(m.subtotal)}`, `Discount: −${fmtINR(m.discount)}`] : []), `*Bill total: ${fmtINR(m.total)}*`, `Received: ${fmtINR(m.received)}`,
-    m.due ? `*Balance due: ${fmtINR(m.due)}*` : '✅ Fully paid — thank you!'].join('\n');
+    m.due ? `*Balance due: ${fmtINR(m.due)}*` : '✅ Fully paid — thank you!',
+    ...(m.otherDues.length ? ['', '*Previous dues:*', ...m.otherDues.map((o) => `• ${o.billNo} (${o.date}): ${fmtINR(o.due)}`), `*Total outstanding: ${fmtINR(m.accountDue)}*`] : [])].join('\n');
 }
 export function dueReminderText(factory, c) {
   return [`Namaste ${c.name} 🙏`, `This is a friendly reminder from *${factory || 'us'}*.`, '',
@@ -273,4 +292,146 @@ export async function shareSaleBill(m, kind = 'pdf') {
   const data = { files: [file], title: `Bill ${m.billNo}`, text: saleWhatsappText(m) };
   if (navigator.canShare?.(data)) { try { await navigator.share(data); } catch (e) { if (e.name !== 'AbortError') throw e; } }
   else { await downloadSaleBill(m, kind); toast('Sharing files is not supported here — the bill was downloaded instead.'); }
+}
+
+
+// ================================================================ account statements (customer / supplier / worker)
+/**
+ * m = { factory, address, phone, logo, title, party, partyPhone, partyLabel, asOf, rows:[{date, desc, debit, credit, balance}],
+ *       cols:[amountLabel, paidLabel], totals:{billed, paid, balance}, balanceLabel, dueItems:[{date, refNo, desc, amount, paid, due, age}] }
+ */
+const stmtBase = (m) => `Statement_${String(m.party || '').replace(/[^\w-]+/g, '_').slice(0, 28)}_${m.asOf}`;
+export function statementPdf(m) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  const W = 210; const H = 297; const L = 14; const R = W - 14;
+  doc.setProperties({ title: `${m.title} - ${ascii(m.party)}`, subject: 'Account statement', creator: 'Factory Manager Pro' });
+  let y = 16;
+  if (m.logo && /^data:image\/(png|jpe?g)/.test(m.logo)) { try { doc.addImage(m.logo, m.logo.includes('png') ? 'PNG' : 'JPEG', L, 10, 18, 18); } catch { /* ignore */ } }
+  const x0 = m.logo ? L + 22 : L;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.text(ascii(m.factory), x0, y + 2);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90);
+  if (m.address) doc.text(ascii(m.address), x0, y + 7.5, { maxWidth: R - x0 });
+  if (m.phone) doc.text(`Ph: ${ascii(m.phone)}`, x0, y + 12);
+  doc.setTextColor(0); y = 34; doc.setDrawColor(31, 58, 95); doc.setLineWidth(0.6); doc.line(L, y, R, y);
+  y += 8; doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(ascii(m.title).toUpperCase(), L, y);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(`As on ${m.asOf}`, R, y, { align: 'right' });
+  y += 7; doc.setTextColor(100); doc.text(m.partyLabel, L, y); doc.setTextColor(0); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(ascii(m.party), L + 24, y);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); if (m.partyPhone) doc.text(`Mobile: ${m.partyPhone}`, R, y, { align: 'right' });
+  // summary boxes
+  y += 7; const bw = (R - L - 8) / 3;
+  [[m.cols[0], m.totals.billed, [238, 242, 255]], [m.cols[1], m.totals.paid, [236, 253, 243]], [m.balanceLabel, m.totals.balance, m.totals.balance > 0 ? [255, 247, 230] : [236, 253, 243]]].forEach(([k, v, bg], i) => {
+    const x = L + i * (bw + 4); doc.setFillColor(...bg); doc.roundedRect(x, y, bw, 15, 2, 2, 'F');
+    doc.setFontSize(8); doc.setTextColor(90); doc.text(ascii(k), x + 4, y + 5.5); doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.setTextColor(i === 2 && v > 0 ? 146 : 20, i === 2 && v > 0 ? 64 : 30, i === 2 && v > 0 ? 14 : 40); doc.text(rs(Math.abs(v)), x + 4, y + 12); doc.setFont('helvetica', 'normal'); doc.setTextColor(0);
+  });
+  y += 23;
+  // pending items
+  if (m.dueItems.length) {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(146, 64, 14); doc.text('PENDING (UNPAID) ITEMS', L, y); doc.setTextColor(0); y += 5;
+    const ph = () => { doc.setFillColor(255, 247, 230); doc.rect(L, y - 4, R - L, 7, 'F'); doc.setFontSize(8.5); doc.setFont('helvetica', 'bold');
+      doc.text('Date', L + 2, y); doc.text('For', L + 24, y); doc.text('Amount', 145, y, { align: 'right' }); doc.text('Paid', 170, y, { align: 'right' }); doc.text('Due', R - 2, y, { align: 'right' }); doc.setFont('helvetica', 'normal'); y += 6; };
+    ph();
+    for (const it of m.dueItems) {
+      const lines = doc.splitTextToSize(ascii(`${it.refNo ? it.refNo + ' · ' : ''}${it.desc}${it.age ? `  (${it.age} days)` : ''}`), 72);
+      if (y + lines.length * 4.2 > H - 20) { doc.addPage(); y = 18; ph(); }
+      doc.setFontSize(8.5); doc.text(it.date || '-', L + 2, y); doc.text(lines, L + 24, y); doc.text(rs(it.amount), 145, y, { align: 'right' }); doc.text(rs(it.paid), 170, y, { align: 'right' });
+      doc.setFont('helvetica', 'bold'); doc.text(rs(it.due), R - 2, y, { align: 'right' }); doc.setFont('helvetica', 'normal');
+      y += lines.length * 4.2 + 2; doc.setDrawColor(235); doc.setLineWidth(0.2); doc.line(L, y - 2.5, R, y - 2.5);
+    }
+    y += 5;
+  }
+  // full account
+  if (y > H - 40) { doc.addPage(); y = 18; }
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('ACCOUNT (ALL ENTRIES)', L, y); y += 5;
+  const head = () => { doc.setFillColor(244, 242, 238); doc.rect(L, y - 4, R - L, 7, 'F'); doc.setFontSize(8.5); doc.setFont('helvetica', 'bold');
+    doc.text('Date', L + 2, y); doc.text('Details', L + 24, y); doc.text(ascii(m.cols[0]), 145, y, { align: 'right' }); doc.text(ascii(m.cols[1]), 170, y, { align: 'right' }); doc.text('Balance', R - 2, y, { align: 'right' }); doc.setFont('helvetica', 'normal'); y += 6; };
+  head();
+  for (const r of m.rows) {
+    const lines = doc.splitTextToSize(ascii(r.desc), 72);
+    if (y + lines.length * 4.2 > H - 20) { doc.addPage(); y = 18; head(); }
+    doc.setFontSize(8.5); doc.text(r.date || '-', L + 2, y); doc.text(lines, L + 24, y);
+    if (r.debit) doc.text(rs(r.debit), 145, y, { align: 'right' }); if (r.credit) doc.text(rs(r.credit), 170, y, { align: 'right' });
+    doc.text(rs(r.balance), R - 2, y, { align: 'right' });
+    y += lines.length * 4.2 + 2; doc.setDrawColor(235); doc.setLineWidth(0.2); doc.line(L, y - 2.5, R, y - 2.5);
+  }
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(130); doc.text(`Computer-generated statement · Factory Manager Pro · Page ${i} of ${pages}`, W / 2, H - 8, { align: 'center' }); }
+  return doc;
+}
+
+export async function statementCanvas(m, scale = 2) {
+  const W = 640; const maxRows = 30; const shownRows = m.rows.slice(-maxRows); const dueShown = m.dueItems.slice(0, 15);
+  const c0 = document.createElement('canvas').getContext('2d');
+  const font = (w, s) => `${w} ${s}px system-ui, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", "Nirmala UI", sans-serif`;
+  c0.font = font(500, 12.5);
+  const wrapLines = (txt, maxW) => { const words = String(txt).split(' '); const out = []; let line = ''; for (const w of words) { const t2 = line ? line + ' ' + w : w; if (c0.measureText(t2).width > maxW && line) { out.push(line); line = w; } else line = t2; } if (line) out.push(line); return out.slice(0, 3); };
+  const dueH = dueShown.reduce((s, it) => s + 12 + Math.max(wrapLines(`${it.refNo ? it.refNo + ' · ' : ''}${it.desc}`, 210).length * 16, 34), 0);
+  const rowH = shownRows.reduce((s, r) => s + 12 + wrapLines(r.desc, 210).length * 16, 0);
+  const H = 300 + (dueShown.length ? 64 + dueH : 0) + 64 + rowH + (m.rows.length > maxRows ? 24 : 0);
+  const c = document.createElement('canvas'); c.width = W * scale; c.height = H * scale;
+  const g = c.getContext('2d'); g.scale(scale, scale);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#1f3a5f'; g.fillRect(0, 0, W, 8);
+  let x0 = 28;
+  if (m.logo) { try { const img = await loadImg(m.logo); g.drawImage(img, 28, 24, 52, 52); x0 = 92; } catch { /* ignore */ } }
+  g.fillStyle = '#1d2330'; g.font = font(700, 21); g.fillText(m.factory, x0, 48, W - x0 - 28);
+  g.font = font(400, 12); g.fillStyle = '#5b6372'; if (m.address) g.fillText(m.address, x0, 67, W - x0 - 28); if (m.phone) g.fillText(`Ph: ${m.phone}`, x0, 83);
+  g.fillStyle = '#1f3a5f'; g.fillRect(28, 96, W - 56, 2);
+  g.fillStyle = '#1d2330'; g.font = font(800, 16); g.fillText(m.title.toUpperCase(), 28, 126);
+  g.textAlign = 'right'; g.font = font(500, 12); g.fillStyle = '#5b6372'; g.fillText(`As on ${m.asOf}`, W - 28, 126); g.textAlign = 'left';
+  g.fillStyle = '#7a8191'; g.font = font(500, 13); g.fillText(m.partyLabel, 28, 152); g.fillStyle = '#1d2330'; g.font = font(800, 15); g.fillText(m.party, 110, 152, 300);
+  if (m.partyPhone) { g.textAlign = 'right'; g.font = font(500, 12.5); g.fillStyle = '#5b6372'; g.fillText(m.partyPhone, W - 28, 152); g.textAlign = 'left'; }
+  const bw = (W - 56 - 20) / 3;
+  [[m.cols[0], m.totals.billed, '#eef2ff', '#1d2330'], [m.cols[1], m.totals.paid, '#ecfdf3', '#15803d'], [m.balanceLabel, m.totals.balance, m.totals.balance > 0 ? '#fff7e6' : '#ecfdf3', m.totals.balance > 0 ? '#b45309' : '#15803d']].forEach(([k, v, bg, fg], i) => {
+    const x = 28 + i * (bw + 10); g.fillStyle = bg; g.beginPath(); g.roundRect ? g.roundRect(x, 170, bw, 64, 12) : g.rect(x, 170, bw, 64); g.fill();
+    g.fillStyle = '#5b6372'; g.font = font(600, 11.5); g.fillText(k, x + 14, 192, bw - 20); g.fillStyle = fg; g.font = font(800, 19); g.fillText(fmtINR(Math.abs(v)), x + 14, 220, bw - 20);
+  });
+  let y = 266;
+  const colX = { date: 28, desc: 118, a: 422, b: 510, c: W - 28 };
+  const header = (labels, bg) => { g.fillStyle = bg; g.fillRect(28, y - 17, W - 56, 26); g.fillStyle = '#4b5363'; g.font = font(700, 11);
+    g.fillText(labels[0], colX.date + 8, y); g.fillText(labels[1], colX.desc, y); g.textAlign = 'right'; g.fillText(labels[2], colX.a, y); g.fillText(labels[3], colX.b, y); g.fillText(labels[4], colX.c - 8, y); g.textAlign = 'left'; y += 26; };
+  if (dueShown.length) {
+    g.fillStyle = '#92400e'; g.font = font(800, 12.5); g.fillText('PENDING (UNPAID) ITEMS', 28, y); y += 26;
+    header(['DATE', 'FOR', 'AMOUNT', 'PAID', 'DUE'], '#fff7e6');
+    for (const it of dueShown) {
+      const lines = wrapLines(`${it.refNo ? it.refNo + ' · ' : ''}${it.desc}`, 210);
+      g.fillStyle = '#1d2330'; g.font = font(600, 12.5); g.fillText(it.date || '—', colX.date + 8, y);
+      g.font = font(500, 12.5); lines.forEach((l, i) => g.fillText(l, colX.desc, y + i * 16));
+      g.textAlign = 'right'; g.fillStyle = '#4b5363'; g.fillText(fmtINR(it.amount), colX.a, y); g.fillText(fmtINR(it.paid), colX.b, y);
+      g.fillStyle = (it.age || 0) > 30 ? '#dc2626' : '#b45309'; g.font = font(800, 12.5); g.fillText(fmtINR(it.due), colX.c - 8, y); g.textAlign = 'left';
+      if (it.age) { g.fillStyle = (it.age || 0) > 30 ? '#dc2626' : '#9aa0ab'; g.font = font(600, 10.5); g.fillText(`${it.age} days`, colX.date + 8, y + 15); }
+      y += 12 + Math.max(lines.length * 16, 34); g.fillStyle = '#f1ede6'; g.fillRect(28, y - 14, W - 56, 1);
+    }
+    y += 14;
+  }
+  g.fillStyle = '#1d2330'; g.font = font(800, 12.5); g.fillText(m.rows.length > maxRows ? `ACCOUNT · LAST ${maxRows} ENTRIES (full list in the PDF)` : 'ACCOUNT · ALL ENTRIES', 28, y); y += 26;
+  header(['DATE', 'DETAILS', m.cols[0].toUpperCase().slice(0, 12), m.cols[1].toUpperCase().slice(0, 10), 'BALANCE'], '#f4f2ee');
+  for (const r of shownRows) {
+    const lines = wrapLines(r.desc, 210);
+    g.fillStyle = '#1d2330'; g.font = font(600, 12.5); g.fillText(r.date || '—', colX.date + 8, y);
+    g.font = font(500, 12.5); g.fillStyle = '#374151'; lines.forEach((l, i) => g.fillText(l, colX.desc, y + i * 16));
+    g.textAlign = 'right'; g.fillStyle = '#1d2330'; if (r.debit) g.fillText(fmtINR(r.debit), colX.a, y); g.fillStyle = '#15803d'; if (r.credit) g.fillText(fmtINR(r.credit), colX.b, y);
+    g.fillStyle = '#1d2330'; g.font = font(700, 12.5); g.fillText(fmtINR(r.balance), colX.c - 8, y); g.textAlign = 'left';
+    y += 12 + lines.length * 16; g.fillStyle = '#f1ede6'; g.fillRect(28, y - 14, W - 56, 1);
+  }
+  g.textAlign = 'center'; g.fillStyle = '#9aa0ab'; g.font = font(400, 10); g.fillText('Computer-generated statement · Factory Manager Pro', W / 2, H - 12); g.textAlign = 'left';
+  return c;
+}
+
+export function statementWhatsappText(m) {
+  return [`*${m.factory}* — ${m.title}`, `${m.partyLabel}: ${m.party}`, `As on ${m.asOf}`, '',
+    `${m.cols[0]}: ${fmtINR(m.totals.billed)}`, `${m.cols[1]}: ${fmtINR(m.totals.paid)}`, `*${m.balanceLabel}: ${fmtINR(Math.abs(m.totals.balance))}*`,
+    ...(m.dueItems.length ? ['', '*Pending:*', ...m.dueItems.slice(0, 20).map((i) => `• ${i.date}${i.refNo ? ' ' + i.refNo : ''} — ${i.desc}: ${fmtINR(i.due)} due${i.paid ? ` (paid ${fmtINR(i.paid)} of ${fmtINR(i.amount)})` : ''}`)] : []),
+    '', 'Thank you!'].join('\n');
+}
+export async function downloadStatement(m, kind) {
+  if (kind === 'pdf') { await ensureJsPdf(); download(`${stmtBase(m)}.pdf`, statementPdf(m).output('blob')); return; }
+  download(`${stmtBase(m)}.png`, await canvasBlob(await statementCanvas(m), 'image/png'));
+}
+export async function shareStatement(m, kind = 'pdf') {
+  let file;
+  if (kind === 'pdf') { await ensureJsPdf(); file = new File([statementPdf(m).output('blob')], `${stmtBase(m)}.pdf`, { type: 'application/pdf' }); }
+  else file = new File([await canvasBlob(await statementCanvas(m), 'image/png')], `${stmtBase(m)}.png`, { type: 'image/png' });
+  const data = { files: [file], title: m.title, text: statementWhatsappText(m) };
+  if (navigator.canShare?.(data)) { try { await navigator.share(data); } catch (e) { if (e.name !== 'AbortError') throw e; } }
+  else { await downloadStatement(m, kind); toast('Sharing files is not supported here — the statement was downloaded instead.'); }
 }

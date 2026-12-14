@@ -1,9 +1,17 @@
-# QA Test Report — Factory Manager Pro v2.4.0 (no login, on-device)
+# QA Test Report — Factory Manager Pro v2.6 (no login, on-device)
 
-Run on 13 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrome via Playwright. Two suites:
-- `tests/core.test.mjs` (Node, real IndexedDB behaviour via `fake-indexeddb`): 32/32 passed.
+Run on 14 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrome via Playwright. Two suites:
+- `tests/core.test.mjs` (Node, real IndexedDB behaviour via `fake-indexeddb`): 38/38 passed (adds dues ageing, FIFO worker dues and statements).
 - `tests/e2e_qa.py` (Chrome against the real app over HTTP, with service worker): 44/44 checks passed.
-- `tests/e2e_v24.py` (Chrome; sales, My pocket, My Money flows on desktop and a 390 px phone): 21/21 checks passed.
+- `tests/e2e_v24.py` (Chrome; sales, owner funds, Cash Flow flows on desktop and a 390 px phone): 21/21 checks passed.
+- `tests/e2e_v25.py` (Chrome; inventory, supplier dues, stock out via sales, profit dashboard, Total Expenses with quick periods and month totals, optional Paid-from setting, phone layout): 41/41 checks passed.
+- `tests/e2e_v26.py` (Chrome; Dues page both ways, age highlighting, Home dues card, bill with previous dues in PDF / image / WhatsApp text, customer / supplier / worker statements as PDF and image, receive-payment updates dues by the exact amount, Hindi, 390 px phone with no sideways scroll and 44 px taps): 37/37 checks passed.
+
+**v2.6 defects found and fixed during testing:** the Dues icon on the Home card rendered huge; the kind filter chips were squeezed on phones; in the statement image the age label overlapped the next row, and in the PDFs (statement and bill) long descriptions or rates ran into the amount column — all fixed and re-checked visually.
+
+**Note:** one run of `e2e_v24.py` failed two sale-form checks when all suites ran back-to-back (the test typed into the second item row before it appeared). It passed 21/21 on two reruns, against both the flat folder and the source. This is a test-timing issue, not an app error.
+
+**v2.5 defects found and fixed:** the menu became too long for laptop screens (Workers/Settings scrolled out of view) — tightened for mouse screens; long note text in the profit dashboard broke onto a separate line; items with no sales showed ₹0.00 profit instead of “—”.
 
 **v2.4 defects found and fixed:** typing in a search box (Workers, Payments) lost the cursor after every letter because the page redrew; a negative zero showed in the cashbook outflow when every payment came from the owner's pocket; bill numbers wrapped onto three lines in the sales table.
 
@@ -74,12 +82,18 @@ Run on 13 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrom
 | 43 | Sales in the cashbook | Node | Cash sales put into the factory raise expected cash; money kept in the owner's pocket doesn't; UPI sales appear under UPI in reconciliation | PASS |
 | 44 | My Money | Node + browser | Money in/out, net, came into / went out of my pocket, own money put into the factory, owner ⇄ factory moves, worker payments counted once, “where my pocket money went”; tabs and filters; CSV/PDF; no sideways scroll on a 390 px phone | PASS |
 | 45 | Bill delete, Undo, bill files | Node + browser | Deleting a bill removes its payments too; Undo restores both; a lone payment can't be restored without its bill; Sale items list rename updates past bills; backups include sales; bill PDF and PNG download | PASS |
+| 46 | Inventory & profit | Node + browser | Opening + purchases − used − sold (dozens→pieces) = stock on hand; weighted average cost; bill discount spread over lines; cost of goods sold, gross profit, margin % and markup % checked to the paisa; low-stock alert; untracked sale lines reported; a renamed item stays linked on bill edit; unit can't change after entries | PASS |
+| 47 | Supplier dues | Node + browser | Buy on credit, pay part now; pay later per purchase or per supplier (oldest first); can't pay more than due; purchase edit can't go below paid; supplier payments protected from the Expenses screen; delete purchase + Undo; a lone payment can't be restored without its purchase | PASS |
+| 48 | Stock item delete | Node | Item, its entries and supplier payments deleted together and restored together; sale bills untouched; stock categories customisable (rename flows to items); backups include inventory | PASS |
+| 49 | Total Expenses (Expense Ledger) | Node + browser | Business + personal + salaries + supplier payments in one register; totals, owner/business split, category shares = 100 %, newest first, monthly Business vs Personal; filters, live search that keeps focus, tap-to-open the source record | PASS |
 
 ## 10-minute check on your own devices
 1. Open the site on your **PC** → click **Install app** → the app opens in its own window → the Install button is gone.
 2. On your **Android phone** in Chrome → **Install app** → open it from the home screen.
 3. Turn on **Airplane Mode** → open the app → add a worker → close and reopen → the worker is still there.
 4. Record a payment → **Share** → WhatsApp; also try **PDF** and **Print**.
-5. **Sales:** ➕ → New sale → add 2 items, enter part payment, choose 👛 My pocket → Save → the bill shows the due → **WhatsApp** / **PDF** → later tap **Receive** to clear it.
-6. **My Money:** open it from the bottom bar → check *came into my pocket* / *went out of my pocket* match what you entered.
+5. **Sales:** ➕ → New sale → add 2 items, enter part payment, choose 👤 Owner funds → Save → the bill shows the due → **WhatsApp** / **PDF** → later tap **Receive** to clear it.
+6. **Cash Flow:** open it from the ☰ menu → check *came to owner funds* / *paid from owner funds* match what you entered.
 7. Settings → **Export JSON backup** on the phone → send the file to your PC → on the PC: Settings → **Restore / merge backup**.
+8. **Inventory:** Stock → New item (e.g. Cotton fabric, meters) → Stock purchase 100 × ₹120, pay ₹5,000 now → Suppliers tab shows the due → Pay. Make a sale of an inventory item and check that its stock goes down.
+9. **Expense Ledger:** check the timeline lists salaries, supplier payments and personal expenses, and that By category adds up to 100 %.

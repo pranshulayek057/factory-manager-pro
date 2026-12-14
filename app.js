@@ -7,7 +7,7 @@ import { icon, $, toast, destroyCharts, modal, countUp } from './dom.js';
 import { installGlobalFeedback, fx, prefs } from './feedback.js';
 import { Lock, showLockScreen } from './lock.js';
 
-export const APP_VERSION = '2.4.0';
+export const APP_VERSION = '2.6.0';
 import { VIEWS } from './views.js';
 import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
@@ -15,16 +15,19 @@ import { expenseForm } from './expenses.js';
 import { personalForm } from './personal.js';
 import { workerForm } from './workers.js';
 import { saleForm } from './sales.js';
+import { setWalletMode } from './common.js';
+import { purchaseForm, stockMoveForm } from './inventory.js';
 
 export const store = new LocalStore();
 export const S = { ns: NS, repo: null, deviceId: '', data: {}, settings: null, workerMap: {}, ui: {} };
 
 const NAV = [
-  ['main', [['overview', 'home'], ['attendance', 'calendar'], ['production', 'box'], ['payments', 'wallet'], ['sales', 'bag']]],
-  ['money', [['myMoney', 'pocket'], ['factoryExpenses', 'receipt'], ['personalExpenses', 'user'], ['reports', 'book']]],
+  ['main', [['overview', 'home'], ['dues', 'clock'], ['attendance', 'calendar'], ['production', 'box'], ['payments', 'wallet']]],
+  ['trade', [['sales', 'bag'], ['inventory', 'layers']]],
+  ['money', [['expenseLedger', 'ledger'], ['factoryExpenses', 'receipt'], ['personalExpenses', 'user'], ['myMoney', 'swap'], ['reports', 'book']]],
   ['manage', [['workers', 'users'], ['settings', 'gear']]],
 ];
-const ROUTES = { overview: 'overview', workers: 'workers', attendance: 'attendance', production: 'production', payments: 'payments', factoryExpenses: 'expenses', personalExpenses: 'personal', reports: 'reports', settings: 'settings', sales: 'sales', myMoney: 'mymoney' };
+const ROUTES = { overview: 'overview', workers: 'workers', attendance: 'attendance', production: 'production', payments: 'payments', factoryExpenses: 'expenses', personalExpenses: 'personal', reports: 'reports', settings: 'settings', sales: 'sales', myMoney: 'mymoney', inventory: 'inventory', expenseLedger: 'ledger', dues: 'dues' };
 const route = () => { const r = (location.hash || '#/overview').slice(2).split('?')[0]; return Object.keys(ROUTES).find((k) => ROUTES[k] === r) || 'overview'; };
 const ls = { get: (k, d = null) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
 
@@ -82,6 +85,7 @@ export async function loadData() {
   for (const c of COLLECTIONS) if (c !== 'settings' && c !== 'audit_logs') data[c] = await store.getAll(S.ns, c);
   S.data = data;
   S.settings = await S.repo.settings();
+  setWalletMode(S.settings.showPaidFrom);
   S.workerMap = Object.fromEntries(data.workers.map((w) => [w.id, w]));
 }
 const rerender = debounce(async () => { await loadData(); if (!document.querySelector('.modal-bg')) { renderView(false); renderStatus(); } else S.dirty = true; }, 120);
@@ -113,8 +117,8 @@ function renderStatus() {
 }
 
 // ---------------------------------------------------------------- shell
-const navHtml = (cur) => NAV.map(([grp, items]) => `<div class="nav-label">${esc(t({ main: 'navMain', money: 'navMoney', manage: 'navManage' }[grp]))}</div>` +
-  items.map(([k, ic]) => `<a href="#/${ROUTES[k]}" data-k="${k}" class="${k === cur ? 'active' : ''}" title="${esc(t(k))}">${icon(ic)}<span>${esc(t(k))}</span></a>`).join('')).join('');
+const navHtml = (cur) => NAV.map(([grp, items]) => `<div class="nav-label">${esc(t({ main: 'navMain', trade: 'navTrade', money: 'navMoney', manage: 'navManage' }[grp]))}</div>` +
+  items.filter(([k]) => k !== 'myMoney' || S.settings?.showPaidFrom).map(([k, ic]) => `<a href="#/${ROUTES[k]}" data-k="${k}" class="${k === cur ? 'active' : ''}" title="${esc(t(k))}">${icon(ic)}<span>${esc(t(k))}</span></a>`).join('')).join('');
 const sidebarHtml = (cur) => `<aside class="sidebar" aria-label="${esc(t('menu'))}">
     <div class="brand"><img class="brand-logo" src="${esc(S.settings?.logo || './icon-192.png')}" alt=""><div class="brand-txt"><div class="brand-name">${esc(S.settings?.factoryName || 'Factory Manager Pro')}</div><div class="brand-sub">Factory Manager Pro</div></div></div>
     <nav class="nav">${navHtml(cur)}</nav>
@@ -148,9 +152,9 @@ function renderShell() {
       <main class="content" id="view" tabindex="-1"></main>
     </div>
     <nav class="bottomnav" aria-label="Quick navigation">
-      ${[['overview', 'home', 'home'], ['attendance', 'calendar', 'attendance']].map(([k, ic, l]) => `<a href="#/${ROUTES[k]}" data-k="${k}" class="${k === cur ? 'active' : ''}">${icon(ic)}<span>${esc(t(l))}</span></a>`).join('')}
+      ${[['overview', 'home', 'home'], ['sales', 'bag', 'sales']].map(([k, ic, l]) => `<a href="#/${ROUTES[k]}" data-k="${k}" class="${k === cur ? 'active' : ''}">${icon(ic)}<span>${esc(t(l))}</span></a>`).join('')}
       <div class="fab-slot"><button class="fab" id="fab" type="button" aria-label="${esc(t('quickAdd'))}">${icon('plus')}</button></div>
-      ${[['sales', 'bag', 'sales'], ['myMoney', 'pocket', 'myMoney']].map(([k, ic, l]) => `<a href="#/${ROUTES[k]}" data-k="${k}" class="${k === cur ? 'active' : ''}">${icon(ic)}<span>${esc(t(l))}</span></a>`).join('')}
+      ${[['inventory', 'layers', 'stock'], ['expenseLedger', 'ledger', 'ledgerShort']].map(([k, ic, l]) => `<a href="#/${ROUTES[k]}" data-k="${k}" class="${k === cur ? 'active' : ''}">${icon(ic)}<span>${esc(t(l))}</span></a>`).join('')}
     </nav>
   </div>`;
   bindShell(document);
@@ -181,7 +185,8 @@ function openDrawer() {
 function openQuickAdd() {
   const ctxObj = ctx();
   const items = [
-    ['sale', 'bag', `🛍️ ${t('newSale')}`], ['recv', 'cash', `💰 ${t('receivePayment')}`], ['att', 'calendar', t('markAttendance')], ['prod', 'box', t('addProduction')], ['pay', 'wallet', t('recordPayment')],
+    ['sale', 'bag', `🛍️ ${t('newSale')}`], ['recv', 'cash', `💰 ${t('receivePayment')}`], ['pur', 'truck', `🚚 ${t('addPurchase')}`], ['use', 'layers', `⚙️ ${t('used')}`],
+    ['att', 'calendar', t('markAttendance')], ['prod', 'box', t('addProduction')], ['pay', 'wallet', t('recordPayment')],
     ['exp', 'receipt', `${t('addExpense')} · ${t('factoryExpenses')}`], ['pers', 'user', t('addPersonal')], ['wrk', 'users', t('addWorker')],
   ];
   $('#fab')?.classList.add('open');
@@ -194,6 +199,8 @@ function openQuickAdd() {
     setTimeout(() => {
       if (k === 'sale') saleForm(ctxObj);
       if (k === 'recv') { S.ui.sales = { ...(S.ui.sales || {}), tab: 'customers' }; location.hash = '#/sales'; }
+      if (k === 'pur') purchaseForm(ctxObj);
+      if (k === 'use') stockMoveForm(ctxObj, '', 'used');
       if (k === 'att') location.hash = '#/attendance';
       if (k === 'prod') productionForm(ctxObj);
       if (k === 'pay') paymentForm(ctxObj);
@@ -207,7 +214,7 @@ function openQuickAdd() {
 const ctx = () => ({ S, store, t, fx, prefs, APP_VERSION, lockApp: () => lockApp(), refreshLock: () => refreshLockState(), checkForUpdate: () => checkForUpdate(), refreshShell: async () => { await loadData(); renderShell(); renderView(false); }, rerender: () => renderView(false), reload: async () => { await loadData(); renderView(false); }, theme, doInstall, canInstall, backupInfo, markBackedUp });
 
 const CRUMB = { overview: () => new Date().toLocaleDateString(getLang() === 'hi' ? 'hi-IN' : 'en-IN', innerWidth < 600 ? { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) };
-const ORDER = ['overview', 'attendance', 'production', 'payments', 'sales', 'myMoney', 'factoryExpenses', 'personalExpenses', 'reports', 'workers', 'settings'];
+const ORDER = ['overview', 'dues', 'attendance', 'production', 'payments', 'sales', 'inventory', 'expenseLedger', 'myMoney', 'factoryExpenses', 'personalExpenses', 'reports', 'workers', 'settings'];
 let lastRoute = null;
 export function renderView(animate = true) {
   if (!S.repo) return;
@@ -232,6 +239,7 @@ export function renderView(animate = true) {
     v.classList.remove('view-enter', 'from-right', 'from-left'); void v.offsetWidth; v.classList.add('view-enter'); if (dir) v.classList.add(dir);
     countUp(v);
   }
+  if (/[?&]add=purchase/.test(location.hash)) { history.replaceState(null, '', '#/inventory'); setTimeout(() => purchaseForm(ctx()), 250); }
   if (/[?&]add=sale/.test(location.hash)) { history.replaceState(null, '', '#/sales'); setTimeout(() => saleForm(ctx()), 250); }
   if (/[?&]add=expense/.test(location.hash)) {
     const amt = document.getElementById('trkAmount');

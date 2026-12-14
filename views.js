@@ -9,5 +9,8 @@ import * as reports from './reports.js';
 import * as settings from './settings.js';
 import * as sales from './sales.js';
 import * as mymoney from './mymoney.js';
+import * as inventory from './inventory.js';
+import * as ledger from './ledger.js';
+import * as dues from './dues.js';
 
-export const VIEWS = { overview, workers, attendance, production, payments, expenses, personal, reports, settings, sales, mymoney };
+export const VIEWS = { overview, workers, attendance, production, payments, expenses, personal, reports, settings, sales, mymoney, inventory, ledger, dues };

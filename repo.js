@@ -2,7 +2,7 @@
 // → ONE atomic LocalStore.commit (all records of an action saved together, or none).
 import { uuid, nowIso, isoDate, receiptNo, clone } from './util.js';
 import { lineTotalPaise, toMilli } from './money.js';
-import { PAYMENT_MODES, LABOUR_CATEGORY, paymentSnapshot, activePay, WALLETS, saleStatus, customerDues, customerKey } from './calc.js';
+import { PAYMENT_MODES, LABOUR_CATEGORY, paymentSnapshot, activePay, WALLETS, saleStatus, customerDues, customerKey, convertQty, purchaseExpenseCategory, purchaseStatus, supplierDues, supplierKey, activeMove, activeExp } from './calc.js';
 
 export const DEFAULT_DEPARTMENTS = ['Pressing', 'Stitching', 'Cutting', 'Packing', 'Finishing', 'Embroidery', 'Washing', 'Other'];
 export const DEFAULT_SETTINGS = () => ({
@@ -26,7 +26,9 @@ export const DEFAULT_SETTINGS = () => ({
   personalExpenseCategories: ['Food & Groceries', 'Household', 'Transport', 'Medical', 'Education', 'Shopping', 'Bills & Utilities', 'Family', 'Entertainment', 'Other'],
   openingCash: { date: '', amountPaise: 0 },
   saleItems: ['Shirt', 'Trouser', 'Kurta', 'Jeans', 'T-shirt', 'Lower', 'Jacket', 'Other'],
-  defaultWallet: 'owner', // where money usually comes from / goes to: 'owner' = my own pocket, 'factory' = factory cash/bank
+  defaultWallet: 'owner', // where money usually comes from / goes to: 'owner' = owner's funds, 'factory' = business cash/bank
+  showPaidFrom: false, // optional 'Paid from: Owner funds / Business cash' choice on forms (off = everything is business money)
+  stockCategories: ['Raw Material', 'Finished Goods', 'Trading Goods', 'Packing Material', 'Consumables'],
 });
 
 export class ValidationError extends Error {}
@@ -237,6 +239,7 @@ export class Repo {
   async saveFactoryExpense(d) {
     const prev = d.id ? await this.get('expenses_factory', d.id) : null;
     must(!prev?.linkedPaymentId, 'Linked worker-payment expenses can only be changed from the payment ledger');
+    must(!prev?.linkedPurchaseId, 'This is a supplier payment for a stock purchase — change it from Inventory');
     must(isDate(d.date), 'Valid date required');
     must(d.category && d.category !== LABOUR_CATEGORY, d.category === LABOUR_CATEGORY ? 'Record worker payments from the Payments screen so they are linked automatically' : 'Category required');
     must(posInt(d.amountPaise), 'Amount must be greater than 0');
@@ -247,6 +250,7 @@ export class Repo {
   async voidFactoryExpense(id, reason) {
     const e = await this.get('expenses_factory', id); must(e, 'Expense not found');
     must(!e.linkedPaymentId, 'Reverse the worker payment instead — the linked expense follows automatically');
+    must(!e.linkedPurchaseId, 'This is a supplier payment for a stock purchase — change it from Inventory');
     must(String(reason || '').trim().length >= 3, 'A reason is required');
     return (await this._commit([{ coll: 'expenses_factory', record: { ...e, status: 'void', voidReason: reason } }, this._audit('expense.void', 'expenses_factory', id, { reason })]))[0];
   }
@@ -293,8 +297,9 @@ export class Repo {
     const max = sales.reduce((m, x) => Math.max(m, parseInt(String(x.billNo || '').replace(/\D/g, ''), 10) || 0), 0);
     return `BILL-${String(max + 1).padStart(4, '0')}`;
   }
-  _saleItems(items) {
+  _saleItems(items, stockItems = []) {
     const out = [];
+    const live = stockItems.filter((x) => !x.deleted);
     for (const it of items || []) {
       const name = String(it.name || '').trim().replace(/\s+/g, ' ');
       if (!name && !it.qty && !it.ratePaise) continue; // blank row
@@ -302,7 +307,15 @@ export class Repo {
       const qty = Number(it.qty);
       must(Number.isFinite(qty) && qty > 0 && toMilli(qty) > 0, `Quantity for “${name}” must be greater than 0`);
       must(Number.isInteger(it.ratePaise) && it.ratePaise >= 0, `Rate for “${name}” must be 0 or more`);
-      out.push({ name, qty, unit: it.unit || 'pieces', ratePaise: it.ratePaise, totalPaise: lineTotalPaise(qty, it.ratePaise) });
+      const unit = it.unit || 'pieces';
+      const line = { name, qty, unit, ratePaise: it.ratePaise, totalPaise: lineTotalPaise(qty, it.ratePaise) };
+      const si = (it.itemId && live.find((x) => x.id === it.itemId)) || live.find((x) => x.name.toLowerCase() === name.toLowerCase());
+      if (si) { // linked to Inventory: this line reduces stock
+        const sq = convertQty(qty, unit, si.unit);
+        must(sq !== null, `“${name}” is kept in stock in ${si.unit} — sell it in ${si.unit}${si.unit === 'pieces' || si.unit === 'dozens' ? ' or ' + (si.unit === 'pieces' ? 'dozens' : 'pieces') : ''}`);
+        line.itemId = si.id; line.stockQty = Math.round(sq * 1000) / 1000;
+      }
+      out.push(line);
     }
     must(out.length, 'Add at least one item');
     return out;
@@ -324,7 +337,7 @@ export class Repo {
     must(customerName.length >= 2, 'Customer name is required');
     const phone = String(d.customerPhone || '').replace(/\D/g, '').slice(-10);
     must(!phone || /^[6-9]\d{9}$/.test(phone), 'Mobile must be a valid 10-digit Indian number');
-    const items = this._saleItems(d.items);
+    const items = this._saleItems(d.items, await this.all('stock_items'));
     const subtotal = items.reduce((s, i) => s + i.totalPaise, 0);
     const discount = d.discountPaise || 0;
     must(Number.isInteger(discount) && discount >= 0 && discount <= subtotal, 'Discount must be between 0 and the bill amount');
@@ -398,6 +411,166 @@ export class Repo {
     return g;
   }
 
+  // ---------------- inventory: stock items, purchases (stock in), usage, adjustments ----------------
+  static nextItemCode(items) {
+    const max = items.reduce((m, x) => Math.max(m, parseInt(String(x.code || '').replace(/\D/g, ''), 10) || 0), 0);
+    return `ITM-${String(max + 1).padStart(3, '0')}`;
+  }
+  async saveStockItem(d) {
+    const all = await this.all('stock_items', { includeDeleted: true });
+    const prev = d.id ? all.find((x) => x.id === d.id && !x.deleted) : null;
+    must(!d.id || prev, 'Item not found');
+    const name = String(d.name || '').trim().replace(/\s+/g, ' ');
+    must(name.length >= 2, 'Item name is required');
+    must(!all.some((x) => !x.deleted && x.id !== prev?.id && x.name.toLowerCase() === name.toLowerCase()), `“${name}” already exists in Inventory`);
+    must(d.unit, 'Select a unit');
+    const num = (v) => (v === '' || v === undefined || v === null ? 0 : Number(v));
+    const openingQty = num(d.openingQty); const reorderLevel = num(d.reorderLevel);
+    must(Number.isFinite(openingQty) && openingQty >= 0, 'Opening stock must be 0 or more');
+    must(Number.isFinite(reorderLevel) && reorderLevel >= 0, 'Low-stock alert level must be 0 or more');
+    for (const k of ['openingRatePaise', 'sellRatePaise']) must(d[k] === undefined || (Number.isInteger(d[k]) && d[k] >= 0), 'Rates must be 0 or more');
+    if (prev && prev.unit !== d.unit) {
+      const used = (await this.all('stock_moves')).some((m) => m.itemId === prev.id) || (await this.all('sales')).some((s) => (s.items || []).some((l) => l.itemId === prev.id));
+      must(!used, `The unit can't change after entries exist (kept in ${prev.unit})`);
+    }
+    const rec = {
+      ...(prev || {}), id: prev?.id || uuid(), code: prev?.code || Repo.nextItemCode(all), name, category: d.category || 'Raw Material', unit: d.unit,
+      openingQty, openingRatePaise: d.openingRatePaise || 0, reorderLevel, sellRatePaise: d.sellRatePaise || 0, hsn: String(d.hsn || '').trim(),
+      notes: d.notes || '', active: true, createdAt: prev?.createdAt || nowIso(),
+    };
+    return (await this._commit([{ coll: 'stock_items', record: rec }, this._audit(prev ? 'stock.item_update' : 'stock.item_create', 'stock_items', rec.id, { name, code: rec.code })]))[0];
+  }
+  _supplierPayment(move, item, p, batch) {
+    must(isDate(p.date), 'Valid payment date required');
+    must(posInt(p.amountPaise), 'Amount paid must be greater than 0');
+    must(PAYMENT_MODES.includes(p.mode), 'Select how you paid the supplier');
+    return { id: `pp_${uuid()}`, date: p.date, category: purchaseExpenseCategory(item), amountPaise: p.amountPaise, mode: p.mode, paidFrom: wallet(p.paidFrom),
+      vendor: move.supplier || 'Supplier', supplier: move.supplier || '', linkedPurchaseId: move.id, itemId: item.id, itemName: item.name, batch: batch || '',
+      notes: `Purchase ${move.billRef ? move.billRef + ' · ' : ''}${item.name} ${move.qty} ${item.unit}${p.notes ? ' · ' + p.notes : ''}`, status: 'active', locked: true, createdAt: nowIso() };
+  }
+  /** Stock in from a supplier. `paid` (optional) records money paid now as a linked factory expense in the same save. */
+  async addPurchase(d) {
+    if (d.txnId && (await this.get('stock_moves', d.txnId))) return this.get('stock_moves', d.txnId); // double tap
+    const item = await this.get('stock_items', d.itemId); must(item && !item.deleted, 'Select an item');
+    must(isDate(d.date), 'Valid purchase date required');
+    const qty = Number(d.qty); must(Number.isFinite(qty) && qty > 0 && toMilli(qty) > 0, 'Quantity must be greater than 0');
+    must(Number.isInteger(d.ratePaise) && d.ratePaise >= 0, 'Rate must be 0 or more');
+    const amount = lineTotalPaise(qty, d.ratePaise) + (d.extraPaise || 0);
+    must(Number.isInteger(d.extraPaise || 0) && (d.extraPaise || 0) >= 0, 'Extra charges must be 0 or more');
+    must(amount > 0, 'Purchase amount must be greater than 0');
+    const phone = String(d.supplierPhone || '').replace(/\D/g, '').slice(-10);
+    must(!phone || /^[6-9]\d{9}$/.test(phone), 'Supplier mobile must be a valid 10-digit number');
+    const move = { id: d.txnId || uuid(), itemId: item.id, itemName: item.name, unit: item.unit, type: 'purchase', date: d.date, qty, ratePaise: d.ratePaise,
+      extraPaise: d.extraPaise || 0, amountPaise: amount, supplier: String(d.supplier || '').trim().replace(/\s+/g, ' '), supplierPhone: phone,
+      billRef: String(d.billRef || '').trim(), notes: d.notes || '', status: 'active', createdAt: nowIso() };
+    const ops = [{ coll: 'stock_moves', record: move }];
+    const paid = d.paid?.amountPaise || 0;
+    if (paid) {
+      must(paid <= amount, 'Amount paid can’t be more than the purchase amount');
+      if (paid < amount) must(move.supplier, 'Enter the supplier name so the balance due can be tracked');
+      ops.push({ coll: 'expenses_factory', record: this._supplierPayment(move, item, { ...d.paid, date: d.paid.date || d.date }) });
+    } else must(move.supplier, 'Enter the supplier name so the amount due can be tracked (or enter the amount paid)');
+    ops.push(this._audit('stock.purchase', 'stock_moves', move.id, { item: item.name, qty, amountPaise: amount, paidPaise: paid }));
+    return (await this._commit(ops))[0];
+  }
+  async editPurchase(id, d) {
+    const m = await this.get('stock_moves', id); must(m && !m.deleted && m.type === 'purchase', 'Purchase not found');
+    const item = await this.get('stock_items', m.itemId);
+    must(isDate(d.date), 'Valid purchase date required');
+    const qty = Number(d.qty); must(Number.isFinite(qty) && qty > 0 && toMilli(qty) > 0, 'Quantity must be greater than 0');
+    must(Number.isInteger(d.ratePaise) && d.ratePaise >= 0, 'Rate must be 0 or more');
+    const extra = d.extraPaise || 0; must(Number.isInteger(extra) && extra >= 0, 'Extra charges must be 0 or more');
+    const amount = lineTotalPaise(qty, d.ratePaise) + extra;
+    const exps = await this.all('expenses_factory');
+    const st = purchaseStatus(m, exps);
+    must(amount > 0 && amount >= st.paid, `Purchase amount can’t be less than the ₹${(st.paid / 100).toFixed(2)} already paid`);
+    const supplier = String(d.supplier || '').trim().replace(/\s+/g, ' ');
+    must(supplier || amount === st.paid, 'Enter the supplier name so the amount due can be tracked');
+    const phone = String(d.supplierPhone || '').replace(/\D/g, '').slice(-10);
+    must(!phone || /^[6-9]\d{9}$/.test(phone), 'Supplier mobile must be a valid 10-digit number');
+    const next = { ...m, date: d.date, qty, ratePaise: d.ratePaise, extraPaise: extra, amountPaise: amount, supplier, supplierPhone: phone, billRef: String(d.billRef || '').trim(), notes: d.notes || '' };
+    const ops = [{ coll: 'stock_moves', record: next, expectRev: m.rev }];
+    for (const e of st.payments) if (e.vendor !== (supplier || 'Supplier')) ops.push({ coll: 'expenses_factory', record: { ...e, vendor: supplier || 'Supplier', supplier } });
+    ops.push(this._audit('stock.purchase_edit', 'stock_moves', id, { from: { qty: m.qty, amountPaise: m.amountPaise }, to: { qty, amountPaise: amount }, item: item?.name }));
+    return (await this._commit(ops))[0];
+  }
+  /** Pay a supplier later: against one purchase (moveId) or a supplier's oldest unpaid purchases first (supplier). */
+  async paySupplier(d) {
+    if (d.txnId && (await this.all('expenses_factory')).some((e) => e.batch === d.txnId)) return []; // double tap
+    const exps = await this.all('expenses_factory'); const moves = await this.all('stock_moves');
+    let dueBills;
+    if (d.moveId) {
+      const m = moves.find((x) => x.id === d.moveId); must(m && m.type === 'purchase', 'Purchase not found');
+      const st = purchaseStatus(m, exps); must(st.due > 0, 'This purchase is already fully paid');
+      dueBills = [{ move: m, due: st.due }];
+    } else {
+      const sup = supplierDues(moves, exps).rows.find((r) => r.key === supplierKey(d.supplier));
+      must(sup && sup.due > 0, 'Nothing is due to this supplier'); dueBills = sup.dueBills;
+    }
+    const totalDue = dueBills.reduce((s, b) => s + b.due, 0);
+    must(posInt(d.amountPaise) && d.amountPaise <= totalDue, `Amount must be between ₹0.01 and the ₹${(totalDue / 100).toFixed(2)} due`);
+    let left = d.amountPaise; const batch = d.txnId || uuid(); const ops = [];
+    for (const { move, due } of dueBills) {
+      if (left <= 0) break;
+      const part = Math.min(left, due); left -= part;
+      const item = await this.get('stock_items', move.itemId);
+      ops.push({ coll: 'expenses_factory', record: this._supplierPayment(move, item || { id: move.itemId, name: move.itemName, unit: move.unit }, { ...d, amountPaise: part }, batch) });
+    }
+    ops.push(this._audit('stock.supplier_pay', 'expenses_factory', batch, { amountPaise: d.amountPaise, bills: ops.length }));
+    return (await this._commit(ops)).slice(0, -1);
+  }
+  /** Produced (stock in, optional cost per unit), used in production (stock out) or a stock-count adjustment (+/-). */
+  async addStockMove(d) {
+    if (d.txnId && (await this.get('stock_moves', d.txnId))) return this.get('stock_moves', d.txnId);
+    const item = await this.get('stock_items', d.itemId); must(item && !item.deleted, 'Select an item');
+    must(['produced', 'used', 'adjust'].includes(d.type), 'Invalid stock entry type');
+    must(isDate(d.date), 'Valid date required');
+    const qty = Number(d.qty);
+    must(Number.isFinite(qty) && toMilli(qty) !== 0 && (d.type === 'adjust' || qty > 0), d.type === 'adjust' ? 'Adjustment can’t be 0 (use − for less stock)' : 'Quantity must be greater than 0');
+    if (d.type === 'adjust') must(String(d.notes || '').trim().length >= 3, 'Write a short reason for the adjustment (e.g. physical count, damage)');
+    const rate = d.type === 'produced' ? (d.ratePaise || 0) : 0;
+    must(Number.isInteger(rate) && rate >= 0, 'Cost must be 0 or more');
+    const move = { id: d.txnId || uuid(), itemId: item.id, itemName: item.name, unit: item.unit, type: d.type, date: d.date, qty, ratePaise: rate,
+      amountPaise: rate ? lineTotalPaise(qty, rate) : 0, notes: d.notes || '', status: 'active', createdAt: nowIso() };
+    return (await this._commit([{ coll: 'stock_moves', record: move }, this._audit(`stock.${d.type}`, 'stock_moves', move.id, { item: item.name, qty })]))[0];
+  }
+  /** Deletes a stock entry; a purchase goes together with its supplier payments (restorable). */
+  async deleteStockMove(id, reason = '') {
+    const m = await this.get('stock_moves', id); must(m && !m.deleted, 'Entry not found');
+    const g = uuid(); const label = `${m.type === 'purchase' ? 'Purchase' : m.type === 'used' ? 'Used' : m.type === 'produced' ? 'Produced' : 'Adjustment'} · ${m.itemName} · ${m.qty} ${m.unit} · ${m.date}`;
+    const ops = [this._del('stock_moves', m, g, reason, label)];
+    if (m.type === 'purchase') for (const e of (await this.all('expenses_factory')).filter((x) => x.linkedPurchaseId === id)) ops.push(this._del('expenses_factory', e, g, reason, label));
+    ops.push(this._audit('stock.delete', 'stock_moves', id, { reason, type: m.type }));
+    await this._commit(ops);
+    return g;
+  }
+  async deleteSupplierPayment(expenseId, reason = '') {
+    const e = await this.get('expenses_factory', expenseId); must(e && !e.deleted && e.linkedPurchaseId, 'Supplier payment not found');
+    const g = uuid();
+    await this._commit([this._del('expenses_factory', e, g, reason, `Supplier payment · ${e.vendor} · ₹${(e.amountPaise / 100).toFixed(2)} · ${e.date}`), this._audit('stock.supplier_pay_delete', 'expenses_factory', expenseId, { reason })]);
+    return g;
+  }
+  async stockItemRecords(id) {
+    const moves = (await this.all('stock_moves')).filter((m) => m.itemId === id);
+    const ids = new Set(moves.map((m) => m.id));
+    const pays = (await this.all('expenses_factory')).filter((e) => e.linkedPurchaseId && ids.has(e.linkedPurchaseId));
+    const saleLines = (await this.all('sales')).filter((s) => (s.items || []).some((l) => l.itemId === id)).length;
+    return { moves, payments: pays, saleLines, total: moves.length };
+  }
+  /** Deletes an item; with withRecords its stock entries and supplier payments go too. Sales bills are never touched. */
+  async deleteStockItem(id, { withRecords = false, reason = '' } = {}) {
+    const it = await this.get('stock_items', id); must(it && !it.deleted, 'Item not found');
+    const r = await this.stockItemRecords(id);
+    if (r.total && !withRecords) { const e = new ValidationError(`${it.name} has ${r.total} stock entries`); e.code = 'has_records'; e.records = r; throw e; }
+    const g = uuid(); const label = `${it.code} · ${it.name}${r.total ? ` + ${r.total} entries` : ''}`;
+    const ops = [this._del('stock_items', it, g, reason, label)];
+    for (const m of r.moves) ops.push(this._del('stock_moves', m, g, reason, label));
+    for (const e of r.payments) ops.push(this._del('expenses_factory', e, g, reason, label));
+    ops.push(this._audit('stock.item_delete', 'stock_items', id, { reason, entries: r.total }));
+    await this._commit(ops);
+    return g;
+  }
+
   // ---------------- delete (soft, with Undo + Recycle bin) ----------------
   // Deleted records keep deleted:true + a deleteGroup id, so they vanish from every list and total
   // but can be restored together (e.g. a payment and its linked expense) until removed forever.
@@ -447,6 +620,7 @@ export class Repo {
   async deleteFactoryExpense(id, reason = '') {
     const e = await this.get('expenses_factory', id); must(e && !e.deleted, 'Expense not found');
     must(!e.linkedPaymentId, 'This expense belongs to a worker payment — delete or reverse the payment instead');
+    must(!e.linkedPurchaseId, 'This is a supplier payment for a stock purchase — delete it from Inventory');
     const g = uuid();
     await this._commit([this._del('expenses_factory', e, g, reason, `${e.category} · ₹${(e.amountPaise / 100).toFixed(2)} · ${e.date}`), this._audit('expense.delete', 'expenses_factory', id, { reason, amountPaise: e.amountPaise })]);
     return g;
@@ -457,7 +631,7 @@ export class Repo {
     await this._commit([this._del('cashbook', c, g, reason, `Cashbook · ${c.type} · ₹${(c.amountPaise / 100).toFixed(2)} · ${c.date}`), this._audit('cash.delete', 'cashbook', id, { reason })]);
     return g;
   }
-  static BIN_COLLS = ['workers', 'sales', 'attendance', 'production', 'payments', 'expenses_factory', 'expenses_personal', 'cashbook', 'sale_receipts'];
+  static BIN_COLLS = ['workers', 'stock_items', 'sales', 'stock_moves', 'attendance', 'production', 'payments', 'expenses_factory', 'expenses_personal', 'cashbook', 'sale_receipts'];
   /** Recycle bin: one entry per delete action, newest first. */
   async recycleBin() {
     const groups = new Map();
@@ -482,6 +656,17 @@ export class Repo {
       const r = await this.get('sale_receipts', it.id); const sale = r && (await this.get('sales', r.saleId));
       must(sale && (!sale.deleted || e.items.some((x) => x.coll === 'sales' && x.id === sale.id)), 'Restore the bill first — this payment belongs to a deleted bill');
     }
+    const inGroup = (coll, id) => e.items.some((x) => x.coll === coll && x.id === id);
+    for (const it of e.items.filter((x) => x.coll === 'stock_moves')) { // stock entries need their item
+      const m = await this.get('stock_moves', it.id); const item = m && (await this.get('stock_items', m.itemId));
+      must(item && (!item.deleted || inGroup('stock_items', item.id)), 'Restore the stock item first — this entry belongs to a deleted item');
+    }
+    for (const it of e.items.filter((x) => x.coll === 'expenses_factory')) { // supplier payments need their purchase
+      const x = await this.get('expenses_factory', it.id);
+      if (!x?.linkedPurchaseId) continue;
+      const m = await this.get('stock_moves', x.linkedPurchaseId);
+      must(m && (!m.deleted || inGroup('stock_moves', m.id)), 'Restore the purchase first — this supplier payment belongs to a deleted purchase');
+    }
     for (const it of e.items) {
       const r = await this.get(it.coll, it.id); if (!r) continue;
       const { deletedAt, deleteGroup, deleteReason, deleteLabel, ...rest } = r;
@@ -503,7 +688,7 @@ export class Repo {
    * kind: 'categories' | 'departments' | 'units' | 'statuses' | 'fcats' | 'pcats'
    * Items: categories {name, department}; statuses {code, label, value}; others plain strings.
    */
-  static LIST_KEYS = { categories: 'categories', departments: 'departments', units: 'units', statuses: 'attendanceStatuses', fcats: 'factoryExpenseCategories', pcats: 'personalExpenseCategories', products: 'saleItems' };
+  static LIST_KEYS = { categories: 'categories', departments: 'departments', units: 'units', statuses: 'attendanceStatuses', fcats: 'factoryExpenseCategories', pcats: 'personalExpenseCategories', products: 'saleItems', stockcats: 'stockCategories' };
   static keyOf(kind, item) { return kind === 'categories' ? item.name : kind === 'statuses' ? item.code : item; }
 
   /** How many saved records use an item (shown before renaming/deleting). */
@@ -516,6 +701,7 @@ export class Repo {
     if (kind === 'fcats') return { workers: 0, entries: has(await this.all('expenses_factory'), (e) => e.category === key) };
     if (kind === 'pcats') return { workers: 0, entries: has(await this.all('expenses_personal'), (e) => e.category === key) };
     if (kind === 'products') return { workers: 0, entries: has(await this.all('sales'), (x) => (x.items || []).some((i) => i.name === key)) };
+    if (kind === 'stockcats') return { workers: 0, entries: has(await this.all('stock_items'), (x) => x.category === key) };
     throw new ValidationError('Unknown list');
   }
 
@@ -562,7 +748,7 @@ export class Repo {
           if ((r.items || []).some((i) => i.name === oldKey)) { ops.push({ coll: 'sales', record: { ...r, items: r.items.map((i) => (i.name === oldKey ? { ...i, name: newKey } : i)) } }); changedPast++; }
         }
       } else if (updatePast) {
-        const field = { categories: ['production', 'category'], departments: ['production', 'department'], units: ['production', 'unit'], statuses: ['attendance', 'status'], fcats: ['expenses_factory', 'category'], pcats: ['expenses_personal', 'category'] }[kind];
+        const field = { categories: ['production', 'category'], departments: ['production', 'department'], units: ['production', 'unit'], statuses: ['attendance', 'status'], fcats: ['expenses_factory', 'category'], pcats: ['expenses_personal', 'category'], stockcats: ['stock_items', 'category'] }[kind];
         for (const r of await this.all(field[0], { includeDeleted: true })) {
           if (r[field[1]] === oldKey) { ops.push({ coll: field[0], record: { ...r, [field[1]]: newKey } }); changedPast++; }
         }

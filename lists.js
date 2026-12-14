@@ -6,7 +6,7 @@ import { toast, icon, confirmBox, modal, opt, field, catColor } from './dom.js';
 
 // ---------------------------------------------------------------- list editor
 const LISTS = [
-  ['categories', 'categories'], ['departments', 'departments'], ['units', 'units'], ['statuses', 'statuses'], ['fcats', 'fExpCats'], ['pcats', 'pExpCats'], ['products', 'saleItems'],
+  ['categories', 'categories'], ['departments', 'departments'], ['units', 'units'], ['statuses', 'statuses'], ['fcats', 'fExpCats'], ['pcats', 'pExpCats'], ['products', 'saleItems'], ['stockcats', 'stockCats'],
 ];
 export function listEditor(box, ctx) {
   const { S } = ctx;

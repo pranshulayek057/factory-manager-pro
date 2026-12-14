@@ -30,7 +30,12 @@ export function render(v, ctx) {
   const salesT = C.salesStats(d.sales || [], d.sale_receipts || [], { from: td, to: td });
   const salesM = C.salesStats(d.sales || [], d.sale_receipts || [], mr);
   const dues = C.customerDues(d.sales || [], d.sale_receipts || []);
-  const first = !d.workers.length && !(d.sales || []).length;
+  const inv = C.stockSummary(d.stock_items || [], d.stock_moves || [], d.sales || [], { from: mr.from, to: td });
+  const lowItems = inv.rows.filter((r) => r.low || r.negative);
+  const supDue = C.supplierDues(d.stock_moves || [], d.expenses_factory || []).totalDue;
+  const ledgerM = C.expenseLedger(d, { from: mr.from, to: mr.to });
+  const AD = C.allDues(d, { asOf: td });
+  const first = !d.workers.length && !(d.sales || []).length && !(d.stock_items || []).length;
   const h = new Date().getHours();
   const greet = h < 12 ? t('goodMorning') : h < 17 ? t('goodAfternoon') : t('goodEvening');
   const modeSum = (m) => expM.byMode.filter((x) => (m === 'Card' ? /Card/.test(x.key) : x.key === m)).reduce((s, x) => s + x.total, 0);
@@ -40,7 +45,7 @@ export function render(v, ctx) {
   const recent = [
     ...d.payments.map((p) => ({ at: p.createdAt, ic: 'wallet', title: `${t(p.type)} · ${p.workerName}`, sub: `${p.mode} · ${p.date}`, amt: p.status === 'reversed' ? `<s>${money(p.amountPaise)}</s>` : money(p.amountPaise) })),
     ...d.production.filter(C.activeProd).map((p) => ({ at: p.createdAt, ic: 'box', title: `${p.workerName} · ${p.category}`, sub: `${fmtQty(p.qty)} ${p.unit} · ${p.date}`, amt: money(p.totalPaise) })),
-    ...d.expenses_factory.filter((e) => !e.linkedPaymentId && C.activeExp(e)).map((e) => ({ at: e.createdAt, ic: 'receipt', title: `${e.category}${C.isOwner(e) ? ' · 👛' : ''}`, sub: `${e.mode} · ${e.date}`, amt: money(e.amountPaise) })),
+    ...d.expenses_factory.filter((e) => !e.linkedPaymentId && C.activeExp(e)).map((e) => ({ at: e.createdAt, ic: 'receipt', title: `${e.category}${C.isOwner(e) ? ' · 👤' : ''}`, sub: `${e.mode} · ${e.date}`, amt: money(e.amountPaise) })),
     ...(d.sales || []).filter(C.activeSale).map((s) => ({ at: s.createdAt, ic: 'bag', title: `${s.billNo} · ${s.customerName}`, sub: `${s.items.length} item(s) · ${s.date}`, amt: `<span style="color:var(--good)">+${money(s.totalPaise)}</span>` })),
   ].sort((a, b) => (b.at || '').localeCompare(a.at || '')).slice(0, 6);
 
@@ -61,10 +66,15 @@ export function render(v, ctx) {
       <a href="#/sales" data-q="sale"><span class="q-ico">${icon('bag')}</span><span>${t('newSale')}<small>${money(salesM.billed)} ${t('thisMonth').toLowerCase()}</small></span></a>
       <a href="#/expenses" data-q="exp"><span class="q-ico">${icon('receipt')}</span><span>${t('addExpense')}<small>${money(expToday.total)} today</small></span></a>
     </div>
+    ${lowItems.length ? `<a class="banner warn" href="#/inventory" style="text-decoration:none">⚠️ <b>${t('lowStock')}:</b> ${lowItems.slice(0, 5).map((r) => `${esc(r.name)} (${fmtQty(r.onHand)} ${esc(r.unit)})`).join(', ')}${lowItems.length > 5 ? ` +${lowItems.length - 5} more` : ''} → ${t('addPurchase')}</a>` : ''}
+    ${duesCard(AD)}
     ${trackerHtml(S)}
     <div class="kpis">
       ${kpi(t('salesToday'), money(salesT.billed), `${t('salesMonth')}: ${money(salesM.billed)}`, 'accent', 'bag')}
       ${kpi(t('toReceive'), money(dues.totalDue), `${dues.rows.filter((r) => r.due > 0).length} ${t('customers').toLowerCase()}`, dues.totalDue ? 'warn' : '', 'clock')}
+      ${kpi(t('totalSpent'), money(ledgerM.totals.total), `${t('thisMonth')} · 🏭 ${money(ledgerM.totals.business)} · 🏠 ${money(ledgerM.totals.personal)}`, 'bad', 'ledger')}
+      ${(d.stock_items || []).length ? kpi(t('stockValue'), money(inv.totals.stockValue), `${t('grossProfit')} ${t('thisMonth').toLowerCase()}: ${money(inv.totals.grossProfit)}`, 'accent', 'layers') : ''}
+      ${supDue ? kpi(t('payableSuppliers'), money(supDue), '', 'warn', 'truck') : ''}
       ${kpi(t('activeWorkers'), active.length, `${d.workers.length} total`, '', 'users')}
       ${kpi(t('todayPresent'), present, `${att.length}/${active.length} marked`, 'good', 'check')}
       ${kpi(t('todayAbsent'), absent, '', absent ? 'bad' : '', 'alert')}
@@ -117,3 +127,18 @@ export function render(v, ctx) {
 const quoteInner = (q) => `<span class="q-emoji" aria-hidden="true">${q.emoji}</span><div class="q-text"><small>${esc(t('quoteOfDay'))}</small><p>${esc(q.text)}</p></div>`;
 const CRUMB_DATE = () => new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 const prodLast30 = (d) => d.production.some((p) => C.activeProd(p) && p.date >= addDays(today(), -29));
+
+// Home: who still owes you, and whom you still owe — oldest first, highlighted by age.
+function duesCard(AD) {
+  if (!AD.receive.length && !AD.pay.length) return '';
+  const age = (a) => (a > 30 ? 'old' : a > 7 ? 'mid' : 'new');
+  const KE = { customer: '🧑‍💼', advance: '↩️', worker: '👷', supplier: '🚚' };
+  const rows = (list, side) => list.slice().sort((a, b) => (b.maxAge || 0) - (a.maxAge || 0) || b.total - a.total).slice(0, 4).map((p) => {
+    const it = p.items[0] || {};
+    return `<a class="hd-row" href="#/dues"><span>${KE[p.kind]}</span><span class="hd-main"><b>${esc(p.name)}</b><small>${esc(it.date || '')} · ${esc(it.refNo ? it.refNo + ' · ' : '')}${esc(String(it.desc || '').slice(0, 40))}${p.items.length > 1 ? ` +${p.items.length - 1}` : ''}</small></span>
+      <span style="text-align:right"><span class="hd-amt" style="color:${side === 'r' ? 'var(--good)' : 'var(--bad)'}">${money(p.total)}</span><br><span class="age-pill ${age(p.maxAge)}">${p.maxAge ? `${p.maxAge} ${t('daysWord')}` : t('todayWord')}</span></span></a>`;
+  }).join('') || `<p class="muted small" style="padding:8px 4px">🎉 —</p>`;
+  return `<div class="card home-dues-card" id="homeDues"><div class="card-head"><h2>${icon('clock')} ${t('dues')}</h2><a class="btn sm" href="#/dues">${t('viewAll')} →</a></div>
+    <div class="home-dues"><div><h3><span>💰 ${t('duesReceive')}</span><b style="color:var(--good)">${money(AD.totals.receive)}</b></h3>${rows(AD.receive, 'r')}</div>
+    <div><h3><span>💸 ${t('duesPay')}</span><b style="color:var(--bad)">${money(AD.totals.pay)}</b></h3>${rows(AD.pay, 'p')}</div></div></div>`;
+}

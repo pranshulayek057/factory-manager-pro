@@ -5,8 +5,9 @@ import { esc, uuid } from './util.js';
 import { t } from './i18n.js';
 import { modal, toast, opt, field, icon, emptyState, chart, palette, avatar } from './dom.js';
 import { itemForm } from './lists.js';
-import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvButton, bindCsv, kpi, today, modeBadge, confirmDelete, undoToast, walletField, bindWallet, walletBadge, defaultWallet, saleBadge } from './common.js';
+import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvButton, bindCsv, kpi, today, modeBadge, confirmDelete, undoToast, walletField, bindWallet, walletBadge, defaultWallet, saleBadge, walletOn } from './common.js';
 import { celebrate } from './tracker.js';
+import { statementModal } from './dues.js';
 import { saleBillModel, downloadSaleBill, shareSaleBill, saleWhatsappText, dueReminderText, openWhatsApp } from './receipts.js';
 
 const R = (S) => S.data.sale_receipts || [];
@@ -36,7 +37,7 @@ function bills(body, ctx, st, tools) {
   const list = ss.list.map((s) => ({ s, x: C.saleStatus(s, rc) }))
     .filter(({ x }) => !st.status || (st.status === 'paid' ? x.status === 'paid' : x.status !== 'paid'))
     .sort((a, b) => b.s.date.localeCompare(a.s.date) || (b.s.createdAt || '').localeCompare(a.s.createdAt || ''));
-  body.innerHTML = `<div class="kpis">${kpi(t('salesBilled'), money(ss.billed), `${ss.count} ${t('bills').toLowerCase()}`, 'accent', 'bag')}${kpi(t('collected'), money(ss.collected), `👛 ${money(ss.intoOwner)} · 🏭 ${money(ss.intoFactory)}`, 'good', 'cash')}
+  body.innerHTML = `<div class="kpis">${kpi(t('salesBilled'), money(ss.billed), `${ss.count} ${t('bills').toLowerCase()}`, 'accent', 'bag')}${kpi(t('collected'), money(ss.collected), walletOn() ? `👤 ${money(ss.intoOwner)} · 🏭 ${money(ss.intoFactory)}` : '', 'good', 'cash')}
       ${kpi(t('stillDue'), money(ss.dueOnBills), 'on these bills', ss.dueOnBills ? 'warn' : '', 'clock')}${kpi(t('toReceive'), money(dues.totalDue), `${dues.rows.filter((r) => r.due > 0).length} ${t('customers').toLowerCase()}`, dues.totalDue ? 'bad' : 'good', 'users')}</div>
     <div class="btn-row" style="margin-bottom:10px"><div class="spacer"></div>${csvButton('sb')}</div>
     ${list.length ? `<div class="table-wrap"><table><thead><tr><th>${t('bill')}</th><th>${t('customer')}</th><th class="hide-mobile">${t('items')}</th><th class="num">${t('total')}</th><th class="num hide-mobile">${t('received')}</th><th class="num">${t('due')}</th><th></th></tr></thead><tbody>
@@ -91,7 +92,7 @@ function customers(body, ctx, st, tools) {
     ${d.rows.map((c, i) => `<tr data-row="${esc(`${c.name} ${c.phone}`.toLowerCase())}"><td><div class="person">${avatar(c.name, c.key)}<div style="min-width:0"><b>${esc(c.name)}</b><small>${esc(c.phone || '')}${c.phone ? ' · ' : ''}last ${c.lastDate}</small></div></div></td>
       <td class="num hide-mobile">${c.bills}</td><td class="num hide-mobile">${money(c.billed)}</td><td class="num hide-mobile">${money(c.received)}</td>
       <td class="num">${c.due > 0 ? `<b style="color:var(--warn)">${money(c.due)}</b>` : `<span class="badge good">${t('statusPaid')}</span>`}</td>
-      <td><div class="btn-row" style="flex-wrap:nowrap">${c.due > 0 ? `<button class="btn sm primary" data-crecv="${i}">${t('receiveShort')}</button><button class="btn sm" data-remind="${i}" title="${t('remind')} (WhatsApp)" aria-label="${t('remind')}">💬</button>` : ''}<button class="btn sm" data-cbills="${i}" aria-label="${t('bills')}" title="${t('bills')}">${icon('receipt')}</button></div></td></tr>`).join('')}
+      <td><div class="btn-row" style="flex-wrap:nowrap">${c.due > 0 ? `<button class="btn sm primary" data-crecv="${i}">${t('receiveShort')}</button><button class="btn sm" data-remind="${i}" title="${t('remind')} (WhatsApp)" aria-label="${t('remind')}">💬</button>` : ''}<button class="btn sm" data-cbills="${i}" aria-label="${t('bills')}" title="${t('bills')}">${icon('receipt')}</button><button class="btn sm" data-cstmt="${i}" aria-label="${t('statement')}" title="${t('statement')}">📄</button></div></td></tr>`).join('')}
     </tbody></table></div>` : emptyState('No customers yet — they appear here when you make a sale', `<button class="btn primary" id="addSale2">${icon('plus')} ${t('newSale')}</button>`, 'users')}`;
   body.querySelector('#addSale2')?.addEventListener('click', () => saleForm(ctx));
   const search = tools.querySelector('#cSearch');
@@ -99,6 +100,7 @@ function customers(body, ctx, st, tools) {
   search.addEventListener('input', apply); apply();
   body.querySelectorAll('[data-crecv]').forEach((b) => { b.onclick = () => receiveForm(ctx, { customer: d.rows[+b.dataset.crecv].name }); });
   body.querySelectorAll('[data-remind]').forEach((b) => { b.onclick = () => { const c = d.rows[+b.dataset.remind]; openWhatsApp(c.phone, dueReminderText(S.settings.factoryName, c)); }; });
+  body.querySelectorAll('[data-cstmt]').forEach((b) => { b.onclick = () => statementModal(ctx, { kind: 'customer', name: d.rows[+b.dataset.cstmt].name }); });
   body.querySelectorAll('[data-cbills]').forEach((b) => { b.onclick = () => { const c = d.rows[+b.dataset.cbills]; Object.assign(st, { tab: 'bills', q: c.name, status: '', from: '2000-01-01', to: today() }); ctx.rerender(); }; });
   bindCsv(body, 'cu', 'customer_dues.csv', ['Customer', 'Mobile', 'Bills', 'Billed', 'Received', 'Due', 'Last sale'], () => d.rows.map((c) => [c.name, c.phone, c.bills, fromPaise(c.billed), fromPaise(c.received), fromPaise(c.due), c.lastDate]));
 }
@@ -109,7 +111,7 @@ function dash(body, ctx, st, tools) {
   tools.innerHTML = rangeFields(st) + addBtn(); bindFilters(tools, st, ctx.rerender); bindAdd(tools, ctx);
   const ss = C.salesStats(SALES(S), R(S), { from: st.from, to: st.to });
   const byCust = Object.values(ss.list.reduce((m, s) => { const k = C.customerKey(s.customerName); (m[k] ||= { name: s.customerName, total: 0 }).total += s.totalPaise; return m; }, {})).sort((a, b) => b.total - a.total).slice(0, 8);
-  body.innerHTML = `<div class="kpis">${kpi(t('salesBilled'), money(ss.billed), `${ss.count} ${t('bills').toLowerCase()}`, 'accent', 'bag')}${kpi(t('collected'), money(ss.collected), '', 'good', 'cash')}${kpi('👛 ' + t('intoMyPocket'), money(ss.intoOwner), '', 'warn', 'pocket')}${kpi('🏭 ' + t('factoryCash'), money(ss.intoFactory), '', 'info', 'cash')}</div>
+  body.innerHTML = `<div class="kpis">${kpi(t('salesBilled'), money(ss.billed), `${ss.count} ${t('bills').toLowerCase()}`, 'accent', 'bag')}${kpi(t('collected'), money(ss.collected), '', 'good', 'cash')}${walletOn() ? `${kpi('👤 ' + t('intoMyPocket'), money(ss.intoOwner), '', 'warn', 'pocket')}${kpi('🏭 ' + t('factoryCash'), money(ss.intoFactory), '', 'info', 'cash')}` : ''}</div>
     ${ss.count || ss.collected ? `<div class="chart-box"><canvas id="sdDay"></canvas></div>
     <div class="grid two" style="margin-top:16px"><div><h3>${t('topItems')}</h3><div class="table-wrap"><table><thead><tr><th>${t('item')}</th><th class="num">${t('qty')}</th><th class="num">${t('total')}</th></tr></thead><tbody>${ss.byItem.map((i) => `<tr><td>${esc(i.key)}</td><td class="num">${fmtQty(i.qty)} <span class="small muted">${esc(i.unit)}</span></td><td class="num">${money(i.total)}</td></tr>`).join('')}</tbody></table></div></div>
     <div><h3>${t('topCustomers')}</h3>${byCust.length ? '<div class="chart-box" style="height:260px"><canvas id="sdCust"></canvas></div>' : ''}</div></div>` : emptyState('No sales in this period yet', '', 'bag')}`;
@@ -129,10 +131,15 @@ export function saleForm(ctx, sale = null) {
   const past = SALES(S).slice().sort((a, b) => a.date.localeCompare(b.date));
   const lastRate = {}; const customersByKey = {};
   for (const s of past) { for (const i of s.items || []) lastRate[i.name.toLowerCase()] = { rate: i.ratePaise, unit: i.unit }; customersByKey[C.customerKey(s.customerName)] = { name: s.customerName, phone: s.customerPhone }; }
-  const itemNames = [...new Set([...(S.settings.saleItems || []), ...past.flatMap((s) => (s.items || []).map((i) => i.name))])];
+  // Inventory link: stock on hand (excluding this bill when editing) so the form can show and warn
+  const stockItems = (S.data.stock_items || []).filter((x) => !x.deleted);
+  const inv = C.stockSummary(stockItems, S.data.stock_moves || [], SALES(S).filter((x) => x.id !== sale?.id), { to: today() });
+  const stockById = Object.fromEntries(inv.rows.map((r) => [r.id, r]));
+  const stockByName = Object.fromEntries(inv.rows.map((r) => [r.name.toLowerCase(), r]));
+  const itemNames = [...new Set([...stockItems.map((i) => i.name), ...(S.settings.saleItems || []), ...past.flatMap((s) => (s.items || []).map((i) => i.name))])];
   const dues = C.customerDues(SALES(S), R(S));
-  const rowHtml = (it = {}) => `<div class="sale-row">
-      <div class="field f-name"><label>${t('item')}</label><input name="iname" list="itemList" value="${esc(it.name || '')}" placeholder="e.g. Shirt" autocomplete="off"></div>
+  const rowHtml = (it = {}) => `<div class="sale-row" data-item-id="${esc(it.itemId || '')}">
+      <div class="field f-name"><label>${t('item')}</label><input name="iname" list="itemList" value="${esc(it.name || '')}" placeholder="e.g. Shirt" autocomplete="off"><small class="stock-hint" aria-live="polite"></small></div>
       <div class="field"><label>${t('qty')}</label><input name="iqty" inputmode="decimal" value="${it.qty ?? ''}" placeholder="0"></div>
       <div class="field"><label>${t('unit')}</label><select name="iunit">${units.map((u) => opt(u, u, it.unit || units[0])).join('')}</select></div>
       <div class="field"><label>${t('rate')} ₹</label><input name="irate" inputmode="decimal" value="${it.ratePaise !== undefined ? fromPaise(it.ratePaise) : ''}" placeholder="0"></div>
@@ -166,6 +173,20 @@ export function saleForm(ctx, sale = null) {
       const rows = () => [...box.querySelectorAll('.sale-row')];
       const totals = () => {
         let sub = 0;
+        const want = {};
+        for (const r of rows()) { // stock check per item (all rows of the same item together)
+          const si = stockById[r.dataset.itemId]; if (!si) continue;
+          const q = Number(String(r.querySelector('[name=iqty]').value).replace(/,/g, ''));
+          const cq = Number.isFinite(q) && q > 0 ? C.convertQty(q, r.querySelector('[name=iunit]').value, si.unit) : 0;
+          want[si.id] = (want[si.id] || 0) + (cq || 0);
+        }
+        for (const r of rows()) {
+          const si = stockById[r.dataset.itemId]; const hint = r.querySelector('.stock-hint');
+          if (!si) { hint.textContent = ''; hint.className = 'stock-hint'; continue; }
+          const short = (want[si.id] || 0) > si.onHand + 1e-9;
+          hint.className = `stock-hint ${short ? 'bad' : 'ok'}`;
+          hint.textContent = `📦 ${t('onHand')}: ${fmtQty(si.onHand)} ${si.unit}${short ? ` — only ${fmtQty(Math.max(0, si.onHand))} available` : ''}`;
+        }
         for (const r of rows()) {
           const q = Number(String(r.querySelector('[name=iqty]').value).replace(/,/g, '')); const rate = toPaise(r.querySelector('[name=irate]').value);
           const lt = Number.isFinite(q) && q > 0 && Number.isFinite(rate) ? lineTotalPaise(q, rate) : 0;
@@ -182,7 +203,18 @@ export function saleForm(ctx, sale = null) {
       const wire = (r) => {
         r.querySelectorAll('input,select').forEach((el) => el.addEventListener('input', totals));
         const nm = r.querySelector('[name=iname]');
-        nm.addEventListener('change', () => { const lr = lastRate[nm.value.trim().toLowerCase()]; const rate = r.querySelector('[name=irate]'); if (lr && !rate.value) { rate.value = fromPaise(lr.rate); r.querySelector('[name=iunit]').value = units.includes(lr.unit) ? lr.unit : r.querySelector('[name=iunit]').value; totals(); } });
+        nm.addEventListener('change', () => {
+          const key = nm.value.trim().toLowerCase(); const si = stockByName[key]; const rate = r.querySelector('[name=irate]'); const unit = r.querySelector('[name=iunit]');
+          r.dataset.itemId = si ? si.id : '';
+          if (si) { // stock item: sell in its stock unit and suggest its selling rate
+            if (![...unit.options].some((o) => o.value === si.unit)) unit.insertAdjacentHTML('beforeend', opt(si.unit, si.unit));
+            if (C.convertQty(1, unit.value, si.unit) === null) unit.value = si.unit;
+            if (!rate.value && (si.item.sellRatePaise || lastRate[key])) rate.value = fromPaise(si.item.sellRatePaise || lastRate[key].rate);
+          } else {
+            const lr = lastRate[key]; if (lr && !rate.value) { rate.value = fromPaise(lr.rate); unit.value = units.includes(lr.unit) ? lr.unit : unit.value; }
+          }
+          totals();
+        });
         r.querySelector('[data-rmrow]').onclick = () => { if (rows().length > 1) { r.remove(); totals(); } else { r.querySelectorAll('input').forEach((i) => { i.value = ''; }); totals(); } ctx.fx.select(); };
       };
       rows().forEach(wire);
@@ -204,7 +236,7 @@ export function saleForm(ctx, sale = null) {
         const rate = toPaise(r.querySelector('[name=irate]').value);
         const name = r.querySelector('[name=iname]').value.trim();
         if (name && !Number.isFinite(rate)) throw new Error(`Enter a valid rate for “${name}”`);
-        return { name, qty: String(r.querySelector('[name=iqty]').value).replace(/,/g, '') || 0, unit: r.querySelector('[name=iunit]').value, ratePaise: Number.isFinite(rate) ? rate : 0 };
+        return { name, itemId: r.dataset.itemId || undefined, qty: String(r.querySelector('[name=iqty]').value).replace(/,/g, '') || 0, unit: r.querySelector('[name=iunit]').value, ratePaise: Number.isFinite(rate) ? rate : 0 };
       });
       const discountPaise = toPaise(f.discount.value || 0); if (!Number.isFinite(discountPaise)) throw new Error('Enter a valid discount');
       const data = { id: sale?.id, txnId, date: f.date.value, customerName: f.customerName.value, customerPhone: f.customerPhone.value, items, discountPaise, notes: f.notes.value };
@@ -246,7 +278,7 @@ export function receiveForm(ctx, { saleId, customer } = {}) {
       const amountPaise = toPaise(f.amount.value); if (!Number.isFinite(amountPaise)) throw new Error('Enter a valid amount');
       const d = { txnId, date: f.date.value, amountPaise, mode: f.mode.value, into: f.into.value, notes: f.notes.value };
       if (saleId) await S.repo.receiveSalePayment({ ...d, saleId }); else await S.repo.receiveFromCustomer({ ...d, customer });
-      celebrate(); toast(`💰 ${money(amountPaise)} ${t('received').toLowerCase()}${f.into.value === 'owner' ? ' · 👛' : ''}`, 'money');
+      celebrate(); toast(`💰 ${money(amountPaise)} ${t('received').toLowerCase()}${f.into.value === 'owner' ? ' · 👤' : ''}`, 'money');
     },
   });
 }
@@ -256,8 +288,13 @@ export async function billModal(ctx, saleId) {
   const { S } = ctx;
   const sale = await S.repo.get('sales', saleId);
   if (!sale || sale.deleted) { toast('Bill not found', 'bad'); return; }
-  const x = C.saleStatus(sale, await S.repo.all('sale_receipts'));
-  const m = saleBillModel(sale, x, S.settings);
+  const allR = await S.repo.all('sale_receipts');
+  const x = C.saleStatus(sale, allR);
+  // other unpaid bills of the same customer (shown on the bill as "previous dues")
+  const otherDues = (await S.repo.all('sales')).filter((s) => s.id !== sale.id && C.activeSale(s) && C.customerKey(s.customerName) === C.customerKey(sale.customerName))
+    .map((s) => ({ billNo: s.billNo, date: s.date, due: Math.max(0, C.saleStatus(s, allR).due) })).filter((o) => o.due > 0).sort((a, b) => a.date.localeCompare(b.date));
+  const accountDue = Math.max(0, x.due) + otherDues.reduce((t2, o) => t2 + o.due, 0);
+  const m = saleBillModel(sale, x, S.settings, { otherDues, accountDue });
   const dlg = modal({
     title: `🧾 ${sale.billNo}`, wide: true,
     body: `<div class="bill-head"><div><h3>${esc(sale.customerName)}</h3><div class="small muted">${sale.date}${sale.customerPhone ? ` · ${esc(sale.customerPhone)}` : ''}</div></div><div>${saleBadge(x.status)}</div></div>
@@ -267,11 +304,14 @@ export async function billModal(ctx, saleId) {
         <div class="r big"><span>${t('billTotal')}</span><b>${money(sale.totalPaise)}</b></div><div class="r"><span>${t('received')}</span><b>${money(x.received)}</b></div>
         <div class="r big ${x.due > 0 ? 'due' : 'ok'}"><span>${x.due > 0 ? t('stillDue') : '✅ ' + t('statusPaid')}</span><b>${money(Math.max(0, x.due))}</b></div></div>
       ${sale.notes ? `<p class="hint" style="margin-top:8px">${esc(sale.notes)}</p>` : ''}
+      ${otherDues.length ? `<div class="prev-dues" id="prevDues"><b>⏳ ${t('previousDues')}</b>${otherDues.map((o) => `<div class="r"><span>${esc(o.billNo)} · ${o.date}</span><b>${money(o.due)}</b></div>`).join('')}
+        <div class="r big"><span>${t('totalOutstanding')}</span><b>${money(accountDue)}</b></div><p class="small muted" style="margin:4px 0 0">This is also printed on the PDF / image you share.</p></div>` : ''}
       <h3 style="margin:16px 0 6px">${t('paymentsReceived')}</h3>
       ${x.receipts.length ? `<div class="mini-list">${x.receipts.map((r) => `<div class="row"><span class="l-ico" style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--good-soft)">💰</span><div style="flex:1;min-width:0"><b>${money(r.amountPaise)}</b><div class="small muted">${r.date} · ${esc(r.mode)} ${walletBadge(r)}</div></div><button type="button" class="btn sm icon del" data-delr="${r.id}" aria-label="${t('delete')}" title="${t('delete')}">${icon('trash')}</button></div>`).join('')}</div>` : `<p class="muted small">No money received yet.</p>`}
       <div class="btn-row" style="margin-top:16px">${x.due > 0 ? `<button type="button" class="btn primary" data-act="recv">💰 ${t('receivePayment')}</button>` : ''}
         <button type="button" class="btn" data-act="wa">💬 ${t('whatsapp')}</button><button type="button" class="btn" data-act="share">${icon('share')} ${t('share')}</button>
         <button type="button" class="btn" data-act="pdf">${icon('download')} PDF</button><button type="button" class="btn" data-act="png">${icon('download')} Image</button>
+        <button type="button" class="btn" data-act="stmt">📄 ${t('statement')}</button>
         <div class="spacer"></div><button type="button" class="btn" data-act="edit">${icon('edit')} ${t('edit')}</button><button type="button" class="btn danger" data-act="del">${icon('trash')} ${t('delete')}</button></div>`,
   });
   const f = dlg.el;
@@ -284,6 +324,7 @@ export async function billModal(ctx, saleId) {
       if (a === 'share') await shareSaleBill(m, 'pdf');
       if (a === 'pdf') await downloadSaleBill(m, 'pdf');
       if (a === 'png') await downloadSaleBill(m, 'png');
+      if (a === 'stmt') { dlg.close(); setTimeout(() => statementModal(ctx, { kind: 'customer', name: sale.customerName }), 200); }
       if (a === 'edit') { dlg.close(); setTimeout(() => saleForm(ctx, sale), 200); }
       if (a === 'del') { dlg.close(); setTimeout(() => deleteSaleFlow(ctx, sale), 200); }
     } catch (e) { toast(e.message, 'bad'); }

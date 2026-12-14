@@ -1,12 +1,58 @@
-# Factory Manager Pro 2.4
+# Factory Manager Pro 2.6
 
-A colourful, offline app for garment factory owners. It covers workers, attendance, piece-rate production, worker payments with receipts, **sales bills with customer dues**, factory and personal expenses, **My Money** (what came from your own pocket) and a cashbook. It works on Android, iPhone and Windows/Mac, in English or हिन्दी.
+A colourful, offline app for garment factory owners. It covers workers, attendance, piece-rate production, worker payments with receipts, **sales bills with customer dues**, **inventory (stock / raw material) with a profit dashboard**, an **Expense Ledger** of every expense, and a cashbook. It works on Android, iPhone and Windows/Mac, in English or हिन्दी.
 
 **No login.** All data is saved on the device. **₹0 cost**, and it works with no internet once opened.
 
 ![PC dashboard](./pc-dashboard.png)
 
-## What's new in 2.4
+## What's new in 2.6
+- **⏳ Dues / बकाया (Workspace → Dues, plus a card on Home):** everything still pending, in both directions, on one page.
+  - **To receive:** customers' unpaid bills and advances that workers still have to pay back.
+  - **To pay:** salary for work that hasn't been paid yet (oldest work first) and supplier purchases not yet paid.
+  - **Each person's card** shows every pending item: the date, what it was for (bill number and items, work done, or purchase), the amount, how much was paid and how much is left.
+  - **Colours by age:** red means older than 30 days, amber 8–30 days, green this week.
+  - **Buttons on each card:** Receive / Pay, 📄 Statement and 💬 WhatsApp reminder.
+- **🧾 The sale bill now shows previous dues:** if the customer has other unpaid bills, the bill PDF, image and WhatsApp text list them with the **Total outstanding**.
+- **📄 Account statements** for any customer, supplier or worker, as PDF, image or WhatsApp text:
+  - every entry with a running balance;
+  - the pending items listed at the top.
+  - Open them from Dues, Sales → Customers, Inventory → Suppliers, or a bill.
+
+## What came in 2.5.1
+- **🧾 Total Expenses (Money → Total Expenses, bottom bar "Expenses"):** factory and personal expenses added up in one place, on a full timeline.
+  - **Each entry shows** when it was spent, how much, what it was for (e.g. *Salary / Wages — Gopal*, *Food & Groceries — Big Bazaar*, *Raw Materials — Denim fabric*) and your note.
+  - **Quick buttons:** Today · This week · This month · Last month · This year · All time.
+  - **Month and day headings** carry their totals.
+  - **Views:** By category (what share went where) and a 12-month trend (Factory vs Personal).
+- **"Paid from (owner funds / business cash)" is now optional and off by default.** Forms are simpler, and every entry counts as business money. You can switch it on in Settings if you ever want it; Cash Flow appears in the menu only when it is on.
+
+## What came in 2.5
+- **📦 Inventory (Sales & Stock → Inventory):**
+  - **Stock items:** raw material, finished goods, packing material, and so on. Each has a unit, opening stock, a low-stock alert level and a selling rate.
+  - **Stock purchase:** the supplier, quantity × rate + freight, and how much you paid now. Anything unpaid shows as **You owe suppliers**.
+  - **Pay supplier** later, for one purchase or for a whole supplier (oldest purchase first).
+  - **Used in production**, **Produced** (with an optional cost per unit) and **Stock adjustment** (physical count, damage).
+  - **Sales reduce stock automatically** when the bill item has the same name. The sale form shows "In stock" and warns if you sell more than you have; dozens and pieces convert on their own.
+  - **Profit dashboard:**
+    - totals for Purchases, Sales, Cost of goods sold, **Gross profit**, **Profit margin %** (on sales) and **Markup %** (on cost);
+    - stock value, material used and **Net business profit**;
+    - item-wise and category-wise tables and charts.
+  - **Low-stock alerts** on Home and in Inventory.
+- **🧾 Expense Ledger (now called Total Expenses):** every expense in one place, with filters for type, category, paid-from and search.
+  - It covers business bills, **salaries & wages**, **supplier payments** and **personal / household** spending.
+  - **Timeline:** day by day, with totals for each day.
+  - **By category:** how much and what % went where.
+  - **Monthly trend:** 12 months, Business vs Personal.
+  - CSV and PDF export. Tap an entry to edit it.
+- **Standard names:**
+  - "My pocket" is now **👤 Owner funds**, and "Factory cash" is now **🏭 Business cash / bank**.
+  - "My Money" is now **Cash Flow**.
+  - Moving money between owner and business is now **Capital introduced** / **Drawings**.
+- **Menu:** grouped as Workspace · Sales & Stock · Money · Manage. The bottom bar is Home · Sales · ➕ · Stock · Expenses (Attendance, Production and Payments are in ➕ and ☰).
+- Every new record can be deleted, with **Undo** and the **Recycle bin**. Backups include the inventory.
+
+## What came in 2.4
 - **🛍️ Sales:** a new page (and a **+ New sale** button on Home and in the ➕ menu).
   - Write a bill: customer / party name, mobile, any number of items (item, quantity, unit, rate), discount and notes. Totals add up as you type.
   - Enter **money received now** (or tap *Full amount* / *Nothing now*). The rest is shown as **Due**.

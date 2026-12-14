@@ -1,7 +1,7 @@
 {
   "name": "Factory Manager Pro",
   "short_name": "Factory Mgr",
-  "description": "Offline garment factory manager: workers, attendance, piece-rate production, payments, expenses, cashbook and receipts. Sales bills, customer dues and a My Money view of what came from your own pocket.",
+  "description": "Offline garment factory manager: workers, attendance, piece-rate production, payments, expenses, cashbook and receipts. Sales bills, customer dues and inventory with profit dashboard, and an Expense Ledger of every business and personal expense.",
   "id": "./",
   "start_url": "./index.html#/overview",
   "scope": "./",
@@ -68,6 +68,17 @@
       ]
     },
     {
+      "name": "Stock purchase",
+      "short_name": "Purchase",
+      "url": "./index.html#/inventory?add=purchase",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
       "name": "Add expense",
       "short_name": "Expense",
       "url": "./index.html#/overview?add=expense",
@@ -82,17 +93,6 @@
       "name": "Record payment",
       "short_name": "Payment",
       "url": "./index.html#/payments",
-      "icons": [
-        {
-          "src": "./icon-192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
-      "name": "My Money",
-      "short_name": "My Money",
-      "url": "./index.html#/mymoney",
       "icons": [
         {
           "src": "./icon-192.png",

@@ -20,3 +20,10 @@
 - Stock is not tracked: selling items does not reduce any stock count.
 - “Change in my pocket” is the change during the dates you pick (money in minus money out), not a running wallet balance, because the app doesn't know how much cash you had in your pocket to begin with.
 - Old entries made before v2.4 have no “Paid from” choice, so they count as 🏭 factory money. Edit an old payment or expense to switch it to 👛 My pocket.
+
+## Inventory and Expense Ledger (v2.5)
+- Cost of goods sold uses the **weighted average cost** of all purchases (and costed production) up to the end date, not FIFO lots. Profit on an item can shift a little when later purchases change the average.
+- Stock is allowed to go below zero, which flags a missing purchase or production entry. The sale form warns, and the item shows "check stock", but the bill still saves.
+- No batch/lot, colour/size variants, multiple warehouses or GST input credit yet.
+- Items made in your own factory show profit only when you enter a cost per unit for the "Produced" entry. Otherwise "—" is shown instead of guessing.
+- Only pieces ↔ dozens convert automatically; any other unit must match the item's stock unit.

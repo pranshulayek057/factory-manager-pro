@@ -255,8 +255,8 @@ export function moneyLedger(d, { from, to } = {}) {
   }
   for (const c of (d.cashbook || []).filter((x) => !x.deleted && x.status !== 'void' && inR(x.date))) {
     if (c.type === 'income') rows.push({ date: c.date, at: c.createdAt, dir: 'in', amount: c.amountPaise, wallet: 'factory', kind: 'income', title: c.source || 'Other income', sub: c.mode, cat: 'Other income', mode: c.mode, id: c.id });
-    if (c.type === 'owner_in') rows.push({ date: c.date, at: c.createdAt, dir: 'move', amount: c.amountPaise, wallet: 'owner', to: 'factory', kind: 'owner_in', title: 'Put into factory', sub: c.mode || 'Cash', cat: 'Transfer', mode: c.mode, id: c.id });
-    if (c.type === 'owner_out') rows.push({ date: c.date, at: c.createdAt, dir: 'move', amount: c.amountPaise, wallet: 'factory', to: 'owner', kind: 'owner_out', title: 'Taken from factory', sub: c.mode || 'Cash', cat: 'Transfer', mode: c.mode, id: c.id });
+    if (c.type === 'owner_in') rows.push({ date: c.date, at: c.createdAt, dir: 'move', amount: c.amountPaise, wallet: 'owner', to: 'factory', kind: 'owner_in', title: 'Capital introduced', sub: c.mode || 'Cash', cat: 'Transfer', mode: c.mode, id: c.id });
+    if (c.type === 'owner_out') rows.push({ date: c.date, at: c.createdAt, dir: 'move', amount: c.amountPaise, wallet: 'factory', to: 'owner', kind: 'owner_out', title: 'Drawings', sub: c.mode || 'Cash', cat: 'Transfer', mode: c.mode, id: c.id });
   }
   for (const e of (d.expenses_factory || []).filter((x) => activeExp(x) && inR(x.date))) {
     rows.push({ date: e.date.slice(0, 10), at: e.createdAt, dir: 'out', amount: e.amountPaise, wallet: isOwner(e) ? 'owner' : 'factory', kind: e.linkedPaymentId ? 'worker' : 'factory', title: e.linkedPaymentId ? (e.workerName || 'Worker') : e.category, sub: `${e.linkedPaymentId ? 'Worker payment' : (e.vendor || 'Factory expense')} · ${e.mode}`, cat: e.category, mode: e.mode, id: e.id });
@@ -288,4 +288,244 @@ export function moneyLedger(d, { from, to } = {}) {
     key: k, in: arr.filter((r) => r.dir === 'in').reduce((s, r) => s + r.amount, 0), out: arr.filter((r) => r.dir === 'out').reduce((s, r) => s + r.amount, 0),
   })).sort((a, b) => a.key.localeCompare(b.key));
   return { rows, totals: t, pocketByCat, byDay };
+}
+
+// ---------- inventory (stock / raw material) ----------
+export const activeMove = (m) => !m.deleted && m.status !== 'void';
+export const PURCHASE_CATEGORY_RAW = 'Raw Materials';
+export const PURCHASE_CATEGORY_GOODS = 'Stock Purchase';
+/** Unit conversions that are safe to apply automatically (anything else must match exactly). */
+const UNIT_FACTOR = { pieces: { dozens: 12 }, dozens: { pieces: 1 / 12 } };
+/** Quantity `qty` in unit `from` expressed in unit `to`; null when the units can't be converted. */
+export function convertQty(qty, from, to) {
+  if (from === to) return Number(qty);
+  const f = UNIT_FACTOR[to]?.[from];
+  return f ? Number(qty) * f : null;
+}
+export const purchaseExpenseCategory = (item) => (/finished|trading|goods/i.test(item?.category || '') ? PURCHASE_CATEGORY_GOODS : PURCHASE_CATEGORY_RAW);
+
+/** Money paid to the supplier for one purchase (linked factory expenses) and what is still owed. */
+export function purchaseStatus(move, expenses) {
+  const pays = expenses.filter((e) => e.linkedPurchaseId === move.id && activeExp(e));
+  const paid = pays.reduce((s, e) => s + e.amountPaise, 0);
+  const due = (move.amountPaise || 0) - paid;
+  return { paid, due, payments: pays.sort(byChrono), status: due <= 0 ? 'paid' : paid > 0 ? 'partial' : 'due' };
+}
+
+/** Sale lines that are linked to stock items, with the bill discount spread pro-rata over the lines. */
+export function soldLines(sales) {
+  const out = [];
+  for (const s of sales.filter(activeSale)) {
+    const sub = s.subtotalPaise || 0;
+    for (const l of s.items || []) {
+      const net = sub > 0 ? Math.round(l.totalPaise * (s.totalPaise / sub)) : l.totalPaise;
+      out.push({ ...l, net, date: s.date, saleId: s.id, billNo: s.billNo, customerName: s.customerName });
+    }
+  }
+  return out;
+}
+
+/**
+ * Stock position and profit for every item.
+ *  - On hand = opening + purchased + produced + adjustments − used − sold   (as of `to`, all history)
+ *  - Average cost = weighted average of opening stock, purchases and produced lots that have a cost
+ *  - Period figures (`from`–`to`): purchases, sales, cost of goods sold (sold qty × average cost), gross profit
+ */
+export function stockSummary(items, moves, sales, { from, to } = {}) {
+  const upTo = (d) => !to || d <= to;
+  const lines = soldLines(sales).filter((l) => l.itemId && upTo(l.date));
+  const mv = moves.filter((m) => activeMove(m) && upTo(m.date));
+  const rows = items.filter((i) => !i.deleted).map((it) => {
+    const m = mv.filter((x) => x.itemId === it.id);
+    const q = (arr) => arr.reduce((s, x) => s + toMilli(x.qty), 0) / 1000;
+    const v = (arr) => arr.reduce((s, x) => s + (x.amountPaise || 0), 0);
+    const pur = m.filter((x) => x.type === 'purchase'); const prod = m.filter((x) => x.type === 'produced');
+    const used = m.filter((x) => x.type === 'used'); const adj = m.filter((x) => x.type === 'adjust');
+    const sold = lines.filter((l) => l.itemId === it.id);
+    const soldQty = sold.reduce((s, l) => s + toMilli(l.stockQty ?? l.qty), 0) / 1000;
+    const openQty = Number(it.openingQty) || 0; const openVal = Math.round(openQty * (it.openingRatePaise || 0));
+    const costedProd = prod.filter((x) => (x.ratePaise || 0) > 0);
+    const costQty = (it.openingRatePaise > 0 ? openQty : 0) + q(pur) + q(costedProd);
+    const costVal = (it.openingRatePaise > 0 ? openVal : 0) + v(pur) + v(costedProd);
+    const avgCost = costQty > 0 ? Math.round(costVal / costQty) : null;
+    const onHand = Math.round((openQty + q(pur) + q(prod) + q(adj) - q(used) - soldQty) * 1000) / 1000;
+    // period
+    const inP = (d) => (!from || d >= from) && (!to || d <= to);
+    const pP = pur.filter((x) => inP(x.date)); const sP = sold.filter((l) => inP(l.date)); const uP = used.filter((x) => inP(x.date));
+    const pQty = q(pP); const pVal = v(pP);
+    const sQty = sP.reduce((s, l) => s + toMilli(l.stockQty ?? l.qty), 0) / 1000; const sVal = sP.reduce((s, l) => s + l.net, 0);
+    const cogs = avgCost === null ? null : Math.round(sQty * avgCost);
+    const gp = cogs === null ? null : sVal - cogs;
+    return {
+      item: it, id: it.id, name: it.name, category: it.category || 'Other', unit: it.unit,
+      onHand, avgCost, stockValue: avgCost === null ? 0 : Math.round(Math.max(0, onHand) * avgCost),
+      low: (Number(it.reorderLevel) || 0) > 0 && onHand <= Number(it.reorderLevel), negative: onHand < 0,
+      purchasedQty: pQty, purchasedValue: pVal, soldQty: sQty, soldValue: sVal, usedQty: q(uP), usedValue: avgCost === null ? 0 : Math.round(q(uP) * avgCost),
+      cogs, grossProfit: gp, margin: gp === null || !sVal ? null : (gp / sVal) * 100, markup: gp === null || !cogs ? null : (gp / cogs) * 100,
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+  const sum = (k, arr = rows) => arr.reduce((s, r) => s + (r[k] || 0), 0);
+  const costed = rows.filter((r) => r.cogs !== null);
+  const t = {
+    purchasedValue: sum('purchasedValue'), soldValue: sum('soldValue'), stockValue: sum('stockValue'), usedValue: sum('usedValue'),
+    cogs: sum('cogs', costed), grossProfit: sum('grossProfit', costed), soldValueCosted: sum('soldValue', costed),
+    lowCount: rows.filter((r) => r.low).length, negativeCount: rows.filter((r) => r.negative).length, items: rows.length,
+  };
+  t.margin = t.soldValueCosted ? (t.grossProfit / t.soldValueCosted) * 100 : null;
+  t.markup = t.cogs ? (t.grossProfit / t.cogs) * 100 : null;
+  const inP = (d) => (!from || d >= from) && (!to || d <= to);
+  t.untrackedSales = soldLines(sales).filter((l) => !l.itemId && inP(l.date)).reduce((s, l) => s + l.net, 0);
+  const byCategory = Object.entries(groupBy(rows, (r) => r.category)).map(([k, arr]) => ({
+    key: k, items: arr.length, purchasedValue: sum('purchasedValue', arr), soldValue: sum('soldValue', arr), stockValue: sum('stockValue', arr),
+    grossProfit: sum('grossProfit', arr.filter((r) => r.cogs !== null)), cogs: sum('cogs', arr.filter((r) => r.cogs !== null)),
+  })).sort((a, b) => b.soldValue + b.purchasedValue - (a.soldValue + a.purchasedValue));
+  return { rows, totals: t, byCategory };
+}
+
+/** Supplier-wise purchases, payments and dues (all time). */
+export const supplierKey = customerKey;
+export function supplierDues(moves, expenses) {
+  const map = {};
+  for (const m of moves.filter((x) => activeMove(x) && x.type === 'purchase' && x.supplier)) {
+    const k = supplierKey(m.supplier); const st = purchaseStatus(m, expenses);
+    const c = (map[k] ||= { key: k, name: m.supplier, phone: '', purchases: 0, billed: 0, paid: 0, due: 0, lastDate: '', dueBills: [] });
+    c.purchases++; c.billed += m.amountPaise; c.paid += st.paid; c.due += st.due;
+    if (m.date >= c.lastDate) { c.lastDate = m.date; c.name = m.supplier; if (m.supplierPhone) c.phone = m.supplierPhone; }
+    if (st.due > 0) c.dueBills.push({ move: m, due: st.due });
+  }
+  const rows = Object.values(map).sort((a, b) => b.due - a.due || b.lastDate.localeCompare(a.lastDate));
+  for (const r of rows) r.dueBills.sort((a, b) => byChrono(a.move, b.move));
+  return { rows, totalDue: rows.reduce((s, r) => s + Math.max(0, r.due), 0) };
+}
+
+// ---------- Expense Ledger: every expense (business + personal) in one register ----------
+export const EXPENSE_GROUPS = { business: 'Business', personal: 'Personal' };
+/** Unified, classified list of every expense. kind: 'business' | 'personal'; source: 'expense' | 'payroll' | 'purchase' | 'personal'. */
+export function expenseLedger(d, { from, to, kind, category, wallet } = {}) {
+  const rows = [];
+  for (const e of (d.expenses_factory || []).filter(activeExp)) {
+    const source = e.linkedPaymentId ? 'payroll' : e.linkedPurchaseId ? 'purchase' : 'expense';
+    rows.push({ id: e.id, ref: e, date: e.date.slice(0, 10), at: e.createdAt || '', kind: 'business', source, category: e.category,
+      party: e.linkedPaymentId ? (e.workerName || '') : (e.vendor || e.supplier || ''), mode: e.mode, wallet: isOwner(e) ? 'owner' : 'factory',
+      notes: e.notes || '', amount: e.amountPaise });
+  }
+  for (const e of (d.expenses_personal || []).filter(activeExp)) {
+    rows.push({ id: e.id, ref: e, date: e.date.slice(0, 10), at: e.createdAt || e.date, kind: 'personal', source: 'personal', category: e.category,
+      party: e.merchant || '', mode: e.mode, wallet: 'owner', notes: e.notes || '', amount: e.amountPaise });
+  }
+  const all = rows.filter((r) => inRange(r.date, from, to));
+  const list = all.filter((r) => (!kind || r.kind === kind) && (!category || r.category === category) && (!wallet || r.wallet === wallet))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.at || '').localeCompare(a.at || ''));
+  const sum = (arr) => arr.reduce((s, r) => s + r.amount, 0);
+  const total = sum(list);
+  const byCategory = Object.entries(groupBy(list, (r) => `${r.kind}|${r.category}`)).map(([k, arr]) => {
+    const [kd, cat] = k.split('|');
+    return { key: cat, kind: kd, total: sum(arr), count: arr.length, share: total ? (sum(arr) / total) * 100 : 0, last: arr[0].date };
+  }).sort((a, b) => b.total - a.total);
+  const byMonth = Object.entries(groupBy(list, (r) => r.date.slice(0, 7))).map(([k, arr]) => ({
+    key: k, business: sum(arr.filter((r) => r.kind === 'business')), personal: sum(arr.filter((r) => r.kind === 'personal')), total: sum(arr),
+  })).sort((a, b) => a.key.localeCompare(b.key));
+  const t = {
+    total, count: list.length,
+    business: sum(list.filter((r) => r.kind === 'business')), personal: sum(list.filter((r) => r.kind === 'personal')),
+    payroll: sum(list.filter((r) => r.source === 'payroll')), purchases: sum(list.filter((r) => r.source === 'purchase')),
+    ownerFunds: sum(list.filter((r) => r.wallet === 'owner')), businessFunds: sum(list.filter((r) => r.wallet === 'factory')),
+    days: new Set(list.map((r) => r.date)).size,
+  };
+  t.avgPerDay = t.days ? Math.round(total / t.days) : 0;
+  const categories = [...new Set(all.map((r) => r.category))].sort();
+  return { list, totals: t, byCategory, byMonth, categories };
+}
+
+// ---------- Dues (बकाया): who owes what, for which date and for what ----------
+export const daysBetween = (from, to) => Math.max(0, Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000));
+const prodDesc = (p) => `${p.category} · ${Math.round(Number(p.qty) * 1000) / 1000} ${p.unit || ''} @ ₹${(p.ratePaise / 100).toFixed(2)}`;
+
+/**
+ * A worker's unpaid work, date by date. Payments and advances (and negative adjustments) settle the
+ * OLDEST work first; what remains unpaid is listed per production entry. If payments exceed the work,
+ * the extra is an advance the worker has to repay.
+ */
+export function workerDueItems(workerId, production, payments, { asOf } = {}) {
+  const earn = production.filter((p) => p.workerId === workerId && activeProd(p))
+    .map((p) => ({ date: p.date, at: p.createdAt || '', ref: p.id, desc: prodDesc(p), amount: p.totalPaise, kind: 'work' }));
+  const pays = payments.filter((p) => p.workerId === workerId && activePay(p));
+  for (const a of pays.filter((p) => p.type === 'adjustment' && p.amountPaise > 0)) earn.push({ date: a.date, at: a.createdAt || '', ref: a.id, desc: `Adjustment · ${a.notes || ''}`, amount: a.amountPaise, kind: 'adjustment' });
+  earn.sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at));
+  let credit = pays.filter((p) => p.type !== 'adjustment').reduce((s, p) => s + p.amountPaise, 0) +
+    pays.filter((p) => p.type === 'adjustment' && p.amountPaise < 0).reduce((s, p) => s - p.amountPaise, 0);
+  const paidTotal = credit;
+  const items = [];
+  for (const e of earn) {
+    const paid = Math.min(credit, e.amount); credit -= paid;
+    if (e.amount - paid > 0) items.push({ ...e, paid, due: e.amount - paid, age: asOf ? daysBetween(e.date, asOf) : 0 });
+  }
+  const earned = earn.reduce((s, e) => s + e.amount, 0);
+  const lastPay = pays.filter((p) => p.type !== 'adjustment').sort((a, b) => b.date.localeCompare(a.date))[0];
+  return { items, totalDue: items.reduce((s, i) => s + i.due, 0), advanceToRecover: credit, earned, paid: paidTotal, lastPayDate: lastPay?.date || '' };
+}
+
+/** Every open due in the business, both directions, grouped by person, oldest first. */
+export function allDues(d, { asOf } = {}) {
+  const sales = d.sales || []; const rcpts = d.sale_receipts || [];
+  const receive = []; const pay = [];
+  // customers
+  for (const c of customerDues(sales, rcpts).rows.filter((r) => r.due > 0)) {
+    receive.push({ kind: 'customer', key: `c:${c.key}`, name: c.name, phone: c.phone, total: c.due,
+      items: c.dueBills.map(({ sale, due }) => { const st = saleStatus(sale, rcpts);
+        return { date: sale.date, ref: sale.id, refNo: sale.billNo, desc: (sale.items || []).map((i) => `${i.name} × ${Math.round(Number(i.qty) * 1000) / 1000}${i.unit && i.unit !== 'pieces' ? ' ' + i.unit : ''}`).join(', '),
+          amount: sale.totalPaise, paid: st.received, due, age: asOf ? daysBetween(sale.date, asOf) : 0 }; }) });
+  }
+  // workers (both directions)
+  for (const w of (d.workers || []).filter((x) => !x.deleted)) {
+    const r = workerDueItems(w.id, d.production || [], d.payments || [], { asOf });
+    if (r.totalDue > 0) pay.push({ kind: 'worker', key: `w:${w.id}`, id: w.id, name: w.name, code: w.code, phone: w.mobile || w.phone || '', total: r.totalDue, items: r.items.map((i) => ({ ...i, refNo: '' })), lastPayDate: r.lastPayDate });
+    if (r.advanceToRecover > 0) receive.push({ kind: 'advance', key: `a:${w.id}`, id: w.id, name: w.name, code: w.code, phone: w.mobile || w.phone || '', total: r.advanceToRecover,
+      items: [{ date: r.lastPayDate, desc: 'Advance paid beyond work done', amount: r.paid, paid: r.earned, due: r.advanceToRecover, age: asOf && r.lastPayDate ? daysBetween(r.lastPayDate, asOf) : 0 }] });
+  }
+  // suppliers
+  for (const s of supplierDues(d.stock_moves || [], d.expenses_factory || []).rows.filter((r) => r.due > 0)) {
+    pay.push({ kind: 'supplier', key: `s:${s.key}`, name: s.name, phone: s.phone, total: s.due,
+      items: s.dueBills.map(({ move, due }) => ({ date: move.date, ref: move.id, refNo: move.billRef || '', desc: `${move.itemName} · ${Math.round(Number(move.qty) * 1000) / 1000} ${move.unit} @ ₹${(move.ratePaise / 100).toFixed(2)}`,
+        amount: move.amountPaise, paid: move.amountPaise - due, due, age: asOf ? daysBetween(move.date, asOf) : 0 })) });
+  }
+  const oldest = (p) => p.items.reduce((m, i) => (i.date && (!m || i.date < m) ? i.date : m), '');
+  for (const p of [...receive, ...pay]) { p.oldest = oldest(p); p.maxAge = Math.max(0, ...p.items.map((i) => i.age || 0)); }
+  const sort = (a, b) => b.total - a.total || (a.oldest || '').localeCompare(b.oldest || '');
+  receive.sort(sort); pay.sort(sort);
+  const sum = (arr) => arr.reduce((s, p) => s + p.total, 0);
+  return { receive, pay, totals: { receive: sum(receive), pay: sum(pay), net: sum(receive) - sum(pay),
+    customers: sum(receive.filter((p) => p.kind === 'customer')), advances: sum(receive.filter((p) => p.kind === 'advance')),
+    workers: sum(pay.filter((p) => p.kind === 'worker')), suppliers: sum(pay.filter((p) => p.kind === 'supplier')) } };
+}
+
+/** Account statement rows with running balance (+ = they owe you / you owe them, per `side`). */
+export function customerStatement(name, sales, receipts) {
+  const k = customerKey(name);
+  const bills = sales.filter((s) => activeSale(s) && customerKey(s.customerName) === k);
+  const ids = new Set(bills.map((b) => b.id));
+  const rows = [
+    ...bills.map((s) => ({ date: s.date, at: s.createdAt || '', desc: `${s.billNo} · ${(s.items || []).map((i) => `${i.name} × ${Math.round(Number(i.qty) * 1000) / 1000}${i.unit && i.unit !== 'pieces' ? ' ' + i.unit : ''} @ ₹${(i.ratePaise / 100).toFixed(2)}`).join(', ')}${s.discountPaise ? ` (discount ₹${(s.discountPaise / 100).toFixed(2)})` : ''}`, debit: s.totalPaise, credit: 0 })),
+    ...receipts.filter((r) => activeRcpt(r) && ids.has(r.saleId)).map((r) => ({ date: r.date, at: r.createdAt || '', desc: `Payment received · ${r.mode}${r.billNo ? ' · for ' + r.billNo : ''}`, debit: 0, credit: r.amountPaise })),
+  ].sort((a, b) => a.date.localeCompare(b.date) || (b.debit - a.debit) || a.at.localeCompare(b.at));
+  let bal = 0; for (const r of rows) { bal += r.debit - r.credit; r.balance = bal; }
+  return { rows, billed: rows.reduce((s, r) => s + r.debit, 0), paid: rows.reduce((s, r) => s + r.credit, 0), balance: bal };
+}
+export function supplierStatement(name, moves, expenses) {
+  const k = supplierKey(name);
+  const purchases = moves.filter((m) => activeMove(m) && m.type === 'purchase' && supplierKey(m.supplier) === k);
+  const ids = new Set(purchases.map((m) => m.id));
+  const rows = [
+    ...purchases.map((m) => ({ date: m.date, at: m.createdAt || '', desc: `Purchase${m.billRef ? ' ' + m.billRef : ''} · ${m.itemName} × ${Math.round(Number(m.qty) * 1000) / 1000} ${m.unit} @ ₹${(m.ratePaise / 100).toFixed(2)}${m.extraPaise ? ` + ₹${(m.extraPaise / 100).toFixed(2)} extra` : ''}`, debit: m.amountPaise, credit: 0 })),
+    ...expenses.filter((e) => activeExp(e) && ids.has(e.linkedPurchaseId)).map((e) => ({ date: e.date, at: e.createdAt || '', desc: `Payment made · ${e.mode} · ${e.itemName || ''}`, debit: 0, credit: e.amountPaise })),
+  ].sort((a, b) => a.date.localeCompare(b.date) || (b.debit - a.debit) || a.at.localeCompare(b.at));
+  let bal = 0; for (const r of rows) { bal += r.debit - r.credit; r.balance = bal; }
+  return { rows, billed: rows.reduce((s, r) => s + r.debit, 0), paid: rows.reduce((s, r) => s + r.credit, 0), balance: bal };
+}
+export function workerStatement(workerId, production, payments) {
+  const rows = workerLedger(workerId, production, payments).map((r) => ({
+    date: r.date, desc: r.kind === 'work' ? `Work · ${prodDesc(r.ref)}` : r.kind === 'adjustment' ? `Adjustment · ${r.ref.notes || ''}` : `${r.kind === 'advance' ? 'Advance' : 'Payment'} · ${r.ref.mode}${r.ref.receiptNo ? ' · ' + r.ref.receiptNo : ''}`,
+    debit: r.credit, credit: r.debit, balance: r.balance,
+  }));
+  return { rows, billed: rows.reduce((s, r) => s + r.debit, 0), paid: rows.reduce((s, r) => s + r.credit, 0), balance: rows.length ? rows[rows.length - 1].balance : 0 };
 }

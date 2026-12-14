@@ -95,22 +95,26 @@ export function undoToast(ctx, msg, group) {
   toast(`${msg}`, '', { action: `↩ ${t('undo')}`, onAction: async () => { await ctx.S.repo.restoreDeleted(group); toast(t('restoredMsg'), 'good'); } });
 }
 
-// ---------------------------------------------------------------- whose money (my pocket / factory)
-export const defaultWallet = (S) => (S.settings?.defaultWallet === 'factory' ? 'factory' : 'owner');
-/** Two big choices: 👛 My pocket / 🏭 Factory cash-bank. kind 'pay' (money going out) or 'get' (money coming in). */
+// ---------------------------------------------------------------- whose money (owner funds / business cash-bank)
+// The 'Paid from' choice is optional (Settings → Paid-from option). When it is off every entry is business money.
+let WALLET_ON = false;
+export const setWalletMode = (on) => { WALLET_ON = Boolean(on); };
+export const walletOn = () => WALLET_ON;
+export const defaultWallet = (S) => (!WALLET_ON || S.settings?.defaultWallet === 'factory' ? 'factory' : 'owner');
+/** Two big choices: 👤 Owner funds / 🏭 Business cash-bank. kind 'pay' (money going out) or 'get' (money coming in). */
 export function walletSeg(name, value, kind = 'pay') {
   const opt2 = (v, emoji, title, hint) => `<label class="w-opt ${value === v ? 'on' : ''}" data-w="${v}"><input type="radio" name="${name}" value="${v}" ${value === v ? 'checked' : ''}><span class="w-emoji" aria-hidden="true">${emoji}</span><span class="w-txt"><b>${esc(title)}</b><small>${esc(hint)}</small></span></label>`;
   return `<div class="wallet-seg" role="radiogroup" aria-label="${esc(t(kind === 'pay' ? 'paidFrom' : 'receivedInto'))}">
-    ${opt2('owner', '👛', t('myPocket'), t(kind === 'pay' ? 'pocketHintPay' : 'pocketHintGet'))}
+    ${opt2('owner', '👤', t('myPocket'), t(kind === 'pay' ? 'pocketHintPay' : 'pocketHintGet'))}
     ${opt2('factory', '🏭', t('factoryCash'), t(kind === 'pay' ? 'factoryHintPay' : 'factoryHintGet'))}</div>`;
 }
-export const walletField = (name, value, kind = 'pay', cls = 'full') => `<div class="field ${cls} wallet-field"><label>${esc(t(kind === 'pay' ? 'paidFrom' : 'receivedInto'))}</label>${walletSeg(name, value, kind)}</div>`;
+export const walletField = (name, value, kind = 'pay', cls = 'full') => !WALLET_ON ? `<input type="hidden" name="${name}" value="${value === 'owner' ? 'owner' : 'factory'}"><span class="wallet-field" hidden></span>` : `<div class="field ${cls} wallet-field"><label>${esc(t(kind === 'pay' ? 'paidFrom' : 'receivedInto'))}</label>${walletSeg(name, value, kind)}</div>`;
 export function bindWallet(root) {
   root.querySelectorAll('.wallet-seg').forEach((seg) => seg.addEventListener('change', () => {
     seg.querySelectorAll('.w-opt').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked));
   }));
 }
-export const walletBadge = (r) => ((r?.paidFrom || r?.into) === 'owner'
-  ? `<span class="badge w-owner" title="${esc(t('myPocket'))}">👛 ${esc(t('myPocket'))}</span>`
+export const walletBadge = (r) => (!WALLET_ON ? '' : (r?.paidFrom || r?.into) === 'owner'
+  ? `<span class="badge w-owner" title="${esc(t('myPocket'))}">👤 ${esc(t('myPocket'))}</span>`
   : `<span class="badge w-factory" title="${esc(t('factoryCash'))}">🏭 ${esc(t('factory'))}</span>`);
 export const saleBadge = (status) => `<span class="badge ${status === 'paid' ? 'good' : status === 'partial' ? 'warn' : 'bad'}">${esc(t({ paid: 'statusPaid', partial: 'statusPartial', due: 'statusDue' }[status]))}</span>`;

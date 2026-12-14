@@ -46,9 +46,11 @@ export function render(v, ctx) {
       </section>
     </div>
     <div class="stack">
-      <section class="card" id="moneyCard"><div class="card-head"><h2>👛 ${t('myMoney')}</h2></div>
-        <div class="field"><label>${t('defaultWallet')}</label>${walletSeg('defWallet', s.defaultWallet === 'factory' ? 'factory' : 'owner', 'pay')}</div>
-        <p class="hint" style="margin-top:10px">This is only the starting choice on every payment, expense and sale — you can change it on each entry. <b>👛 My pocket</b>: money you pay or receive yourself never changes the factory cash box. <b>🏭 Factory cash / bank</b>: it goes in or out of the factory cashbook.</p>
+      <section class="card" id="moneyCard"><div class="card-head"><h2>💼 ${t('paidFromOption')}</h2></div>
+        <div class="switch-row"><span>${t('paidFromOption')}</span><label class="switch"><input type="checkbox" id="swPaidFrom" ${s.showPaidFrom ? 'checked' : ''} aria-label="${esc(t('paidFromOption'))}"><span></span></label></div>
+        <p class="hint" style="margin-top:6px">${t('paidFromOptionHint')}</p>
+        ${s.showPaidFrom ? `<div class="field" style="margin-top:12px"><label>${t('defaultWallet')}</label>${walletSeg('defWallet', s.defaultWallet === 'factory' ? 'factory' : 'owner', 'pay')}</div>
+        <p class="hint" style="margin-top:10px">This is only the starting choice on every payment, expense and sale — you can change it on each entry. <b>👤 Owner funds</b>: money the owner pays or receives personally never changes the business cash box. <b>🏭 Business cash / bank</b>: it goes in or out of the business cashbook.</p>` : ''}
       </section>
       <form class="card" id="profile"><div class="card-head"><h2>${t('factoryProfile')}</h2></div><div class="form">
         <div class="field full"><label>${t('factoryName')}</label><input name="factoryName" value="${esc(s.factoryName)}" placeholder="e.g. Raha Garments"></div>
@@ -121,7 +123,8 @@ export function render(v, ctx) {
     el.innerHTML = `${t('storage')}: ${(est.usage / 1048576).toFixed(1)} MB used · Protected storage: <b>${persisted ? 'on ✓' : 'not granted — install the app and keep backups'}</b> · Last backup: <b>${b.last ? new Date(b.last).toLocaleString() : 'never'}</b>`;
   });
 
-  v.querySelectorAll('[name=defWallet]').forEach((r) => { r.onchange = async () => { await S.repo.saveSettings({ defaultWallet: r.value }); S.settings.defaultWallet = r.value; if (S.ui.tracker) S.ui.tracker.wallet = r.value; toast(r.value === 'owner' ? `👛 ${t('myPocket')}` : `🏭 ${t('factoryCash')}`, 'good'); }; });
+  v.querySelector('#swPaidFrom').onchange = async (e) => { await S.repo.saveSettings({ showPaidFrom: e.target.checked }); ctx.refreshShell?.(); toast(e.target.checked ? '✓ ' + t('paidFromOption') : t('paidFromOption') + ' — off', 'good'); };
+  v.querySelectorAll('[name=defWallet]').forEach((r) => { r.onchange = async () => { await S.repo.saveSettings({ defaultWallet: r.value }); S.settings.defaultWallet = r.value; if (S.ui.tracker) S.ui.tracker.wallet = r.value; toast(r.value === 'owner' ? `👤 ${t('myPocket')}` : `🏭 ${t('factoryCash')}`, 'good'); }; });
   const prof = v.querySelector('#profile');
   prof.querySelector('#rmLogo')?.addEventListener('click', async () => { await S.repo.saveSettings({ logo: '' }); toast('Logo removed'); });
   prof.onsubmit = async (e) => {
@@ -223,7 +226,7 @@ async function securityCard(box, ctx) {
 
 
 // ---------------------------------------------------------------- recycle bin
-const BIN_ICON = { workers: 'users', production: 'box', payments: 'wallet', expenses_factory: 'receipt', expenses_personal: 'user', cashbook: 'book', attendance: 'calendar', sales: 'bag', sale_receipts: 'cash' };
+const BIN_ICON = { workers: 'users', production: 'box', payments: 'wallet', expenses_factory: 'receipt', expenses_personal: 'user', cashbook: 'book', attendance: 'calendar', sales: 'bag', sale_receipts: 'cash', stock_items: 'layers', stock_moves: 'truck' };
 async function binCard(box, ctx) {
   const { S } = ctx;
   const bin = await S.repo.recycleBin();

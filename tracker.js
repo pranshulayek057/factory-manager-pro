@@ -4,7 +4,7 @@ import { toPaise } from './money.js';
 import { esc, isoDate, isoMonth, localDateTime, weekStart, addDays } from './util.js';
 import { t } from './i18n.js';
 import { icon, toast, emptyState, chart } from './dom.js';
-import { money, monthRange, defaultWallet } from './common.js';
+import { money, monthRange, defaultWallet, walletOn } from './common.js';
 
 import { catColor, CAT_COLORS as COLORS } from './dom.js';
 import { itemForm } from './lists.js';
@@ -31,7 +31,7 @@ export function trackerHtml(S) {
         <label class="amount-in"><span aria-hidden="true">₹</span><input id="trkAmount" name="amount" inputmode="decimal" placeholder="0" aria-label="${esc(t('amount'))}"></label>
         <div class="field"><label>${t('category')}</label><div class="pills scroll" id="trkCats">${cats.map((c) => `<button type="button" class="pill-btn ${st.cat === c ? 'on' : ''}" data-cat="${esc(c)}" style="--c:${catColor(c)}"><span class="dot"></span>${esc(c)}</button>`).join('')}<button type="button" class="pill-btn add-pill" data-newcat>${icon('plus').replace('<svg', '<svg width="16" height="16"')} ${t('newCategory')}</button><button type="button" class="pill-btn add-pill" data-editcats>${icon('edit').replace('<svg', '<svg width="16" height="16"')} ${t('editList')}</button></div></div>
         <div class="field" style="margin-top:12px"><label>${t('mode')}</label><div class="pills" id="trkModes">${C.PAYMENT_MODES.map((m) => `<button type="button" class="pill-btn ${st.mode === m ? 'on' : ''}" data-mode="${esc(m)}">${esc(MODE_LABEL[m])}</button>`).join('')}</div></div>
-        ${st.kind === 'factory' ? `<div class="field" style="margin-top:12px"><label>${t('paidFrom')}</label><div class="pills wallet-pills" id="trkWallet"><button type="button" class="pill-btn ${st.wallet === 'owner' ? 'on' : ''}" data-wallet="owner">👛 ${t('myPocket')}</button><button type="button" class="pill-btn ${st.wallet === 'factory' ? 'on' : ''}" data-wallet="factory">🏭 ${t('factoryCash')}</button></div></div>` : ''}
+        ${st.kind === 'factory' && walletOn() ? `<div class="field" style="margin-top:12px"><label>${t('paidFrom')}</label><div class="pills wallet-pills" id="trkWallet"><button type="button" class="pill-btn ${st.wallet === 'owner' ? 'on' : ''}" data-wallet="owner">👤 ${t('myPocket')}</button><button type="button" class="pill-btn ${st.wallet === 'factory' ? 'on' : ''}" data-wallet="factory">🏭 ${t('factoryCash')}</button></div></div>` : ''}
         <div class="row2"><input name="note" placeholder="${esc(t('noteOptional'))}" aria-label="${esc(t('noteOptional'))}"><button class="btn primary" type="submit">${icon('check')} ${t('saveExpense')}</button></div>
         <p class="err" id="trkErr" role="alert"></p>
       </form>
@@ -70,10 +70,10 @@ export function bindTracker(root, ctx) {
     try {
       if (!Number.isFinite(amountPaise) || amountPaise <= 0) throw new Error(`${t('amount')}: enter a number greater than 0`);
       if (!st.cat) throw new Error('Choose a category');
-      if (st.kind === 'factory') await S.repo.saveFactoryExpense({ date: isoDate(), category: st.cat, amountPaise, mode: st.mode, paidFrom: st.wallet, notes: f.note.value });
+      if (st.kind === 'factory') await S.repo.saveFactoryExpense({ date: isoDate(), category: st.cat, amountPaise, mode: st.mode, paidFrom: walletOn() ? st.wallet : 'factory', notes: f.note.value });
       else await S.repo.savePersonalExpense({ date: localDateTime(), category: st.cat, amountPaise, mode: st.mode, notes: f.note.value });
       celebrate();
-      toast(`${money(amountPaise)} · ${st.cat}${st.kind === 'factory' && st.wallet === 'owner' ? ' · 👛' : ''} saved`, 'money');
+      toast(`${money(amountPaise)} · ${st.cat}${st.kind === 'factory' && st.wallet === 'owner' ? ' · 👤' : ''} saved`, 'money');
     } catch (ex) {
       err.textContent = ex.message; ctx.fx.error();
       f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake');
