@@ -1,4 +1,4 @@
-// IndexedDB persistence layer (on-device only, no login, no cloud).
+// IndexedDB persistence layer (on-device; optional encrypted device sync lives in sync.js).
 // - `records`: every business record, keyed [ns, coll, id]
 // - `blobs`  : compressed bill photos (kept out of the main records)
 // - `meta`   : device id, last backup time, etc.
@@ -83,7 +83,7 @@ export class LocalStore {
       const prev = await req(rs.get([ns, op.coll, op.record.id]));
       if (op.expectRev !== undefined && (prev?.rev || 0) !== op.expectRev) {
         tx.abort();
-        throw new Error('This record was changed in another tab — please reopen it and try again');
+        throw new Error('This entry was just changed in another tab or on your other device — close it, reopen it and try again');
       }
       const rec = {
         ...clone(op.record), ns, coll: op.coll,
@@ -121,6 +121,37 @@ export class LocalStore {
     return { written, skipped };
   }
 
+  /**
+   * Device sync merge. A remote record replaces the local one only if it was changed later
+   * (updatedAt, then rev). Tombstones (records deleted forever on another device) remove local copies.
+   * Returns counts; emits a 'sync' change only when something actually changed.
+   */
+  async mergeRemote(ns, records, remoteTomb = {}) {
+    const localTomb = (await this.getMeta('tombstones', {})) || {};
+    const tomb = { ...localTomb, ...remoteTomb };
+    const tx = this.db.transaction(['records', 'blobs'], 'readwrite');
+    const rs = tx.objectStore('records');
+    const done = txDone(tx);
+    let written = 0; let removed = 0; const colls = new Set();
+    for (const k of Object.keys(remoteTomb)) {
+      const i = k.indexOf('/'); const coll = k.slice(0, i); const id = k.slice(i + 1);
+      if (await req(rs.get([ns, coll, id]))) { rs.delete([ns, coll, id]); if (coll === 'expenses_personal') tx.objectStore('blobs').delete([ns, `bill_${id}`]); removed++; colls.add(coll); }
+    }
+    for (const item of records) {
+      const [coll, record] = Array.isArray(item) ? item : [item.coll, item.record];
+      if (!COLLECTIONS.includes(coll) || !record?.id || tomb[`${coll}/${record.id}`]) continue;
+      const local = await req(rs.get([ns, coll, record.id]));
+      const newer = !local || (record.updatedAt || '') > (local.updatedAt || '') ||
+        ((record.updatedAt || '') === (local.updatedAt || '') && (record.rev || 0) > (local.rev || 0));
+      if (!newer) continue;
+      rs.put({ ...clone(record), ns, coll }); written++; colls.add(coll);
+    }
+    await done;
+    if (Object.keys(remoteTomb).some((k) => !localTomb[k])) await this.setMeta('tombstones', tomb);
+    if (written || removed) this.emit({ type: 'sync', ns, colls: [...colls] });
+    return { written, removed };
+  }
+
   // ---------- blobs ----------
   async putBlob(ns, id, data) { const tx = this.db.transaction('blobs', 'readwrite'); tx.objectStore('blobs').put({ ns, id, data }); await txDone(tx); }
   async getBlob(ns, id) { return (await req(this.db.transaction('blobs').objectStore('blobs').get([ns, id])))?.data || null; }
@@ -135,6 +166,10 @@ export class LocalStore {
       if (coll === 'expenses_personal') tx.objectStore('blobs').delete([ns, `bill_${id}`]);
     }
     await done;
+    // remember permanent deletions so device sync removes them everywhere instead of bringing them back
+    const tomb = (await this.getMeta('tombstones', {})) || {}; const at = nowIso();
+    for (const { coll, id } of items) tomb[`${coll}/${id}`] = at;
+    await this.setMeta('tombstones', tomb);
     this.emit({ type: 'commit', ns, colls: [...new Set(items.map((i) => i.coll))] });
   }
 
@@ -147,6 +182,8 @@ export class LocalStore {
       for (const k of await req(st.getAllKeys())) if (k[0] === ns) st.delete(k);
     }
     await done;
+    // erasing is for THIS device only: disconnect device sync so the cloud copy and other devices keep their data
+    for (const k of ['sync', 'syncLast', 'tombstones']) await this.setMeta(k, null);
     this.emit({ type: 'erase', ns });
   }
 }

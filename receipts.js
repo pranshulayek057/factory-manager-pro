@@ -3,15 +3,28 @@
 import { fmtINR } from './money.js';
 import { download, toast, ensureJsPdf } from './dom.js';
 
-export function receiptModel(payment, worker, settings) {
+const q3 = (n) => String(Math.round(Number(n) * 1000) / 1000);
+export function receiptModel(payment, worker, settings, { production = [] } = {}) {
   const s = payment.snapshot || { earnedPaise: 0, prevPaidPaise: 0, currentPaise: payment.amountPaise, balancePaise: 0 };
   const typeLabel = { payment: 'Payment', advance: 'Advance Payment', adjustment: 'Adjustment' }[payment.type] || 'Payment';
-  const period = payment.periodFrom || payment.periodTo ? `${payment.periodFrom || '…'} to ${payment.periodTo || '…'}` : '—';
+  const period = payment.periodFrom && payment.periodTo ? `${payment.periodFrom} to ${payment.periodTo}` : payment.periodTo ? `Up to ${payment.periodTo}` : payment.periodFrom ? `From ${payment.periodFrom}` : '—';
+  // What this money is for — printed so the worker has proof of exactly what was paid.
+  const forWork = (payment.forWork || []).map((l) => ({ text: `${l.category} — ${q3(l.qty)} ${l.unit} x ${fmtINR(l.ratePaise)}`, amount: l.amountPaise }));
+  const paidFor = forWork.length ? forWork
+    : payment.type === 'advance' ? [{ text: 'Advance (to be adjusted against future work)', amount: payment.amountPaise }]
+      : payment.type === 'adjustment' ? [{ text: payment.amountPaise >= 0 ? 'Bonus / addition to earnings' : 'Deduction from earnings', amount: payment.amountPaise }]
+        : [{ text: 'Part payment towards total earnings (not for specific items)', amount: payment.amountPaise }];
+  // Work done up to this payment (item-wise) — gives the worker the full picture
+  const g = new Map();
+  for (const p of production.filter((x) => x.workerId === payment.workerId && x.status !== 'void' && !x.deleted && !x._del && x.date <= payment.date)) {
+    const k = `${p.category}|${p.unit}`; const r = g.get(k) || { category: p.category, unit: p.unit, qty: 0, amount: 0 }; r.qty += Number(p.qty) || 0; r.amount += p.totalPaise; g.set(k, r);
+  }
+  const workDone = [...g.values()].sort((a, b) => b.amount - a.amount).map((r) => `${r.category} ${q3(r.qty)} ${r.unit}`);
   return {
     factory: settings.factoryName || 'My Factory', address: settings.factoryAddress || '', phone: settings.factoryPhone || '', logo: settings.logo || '',
     receiptNo: payment.receiptNo, date: payment.date, type: typeLabel, reversed: payment.status === 'reversed',
     workerName: worker?.name || payment.workerName, workerCode: worker?.code || payment.workerCode, department: worker?.department || payment.department || '—',
-    mobile: worker?.mobile || '', period, mode: payment.mode, notes: payment.notes || '',
+    mobile: worker?.mobile || '', period, mode: payment.mode, notes: payment.notes || '', paidFor, workDone,
     rows: [
       ['Total Earnings (to date)', s.earnedPaise], ['Previous Payments', s.prevPaidPaise], ['Current Payment', s.currentPaise], ['Remaining Balance', s.balancePaise],
     ],
@@ -44,7 +57,12 @@ export function receiptPdf(m) {
   const kv = [['Worker', ascii(m.workerName)], ['Worker ID', m.workerCode], ['Department', ascii(m.department)], ['Work Period', m.period], ['Payment Mode', m.mode]];
   doc.setFontSize(9.5);
   for (const [k, v] of kv) { doc.setTextColor(100); doc.text(k, 12, y); doc.setTextColor(0); doc.setFont('helvetica', 'bold'); doc.text(String(v || '—'), 48, y); doc.setFont('helvetica', 'normal'); y += 6; }
-  y += 3;
+  y += 2;
+  doc.setFillColor(236, 253, 243); doc.rect(12, y - 5, W - 24, 8 + m.paidFor.length * 6, 'F');
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(21, 128, 61); doc.text(m.type === 'Adjustment' ? 'ADJUSTMENT FOR' : 'THIS PAYMENT IS FOR', 15, y); doc.setTextColor(0); y += 6;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+  for (const l of m.paidFor) { doc.text(ascii(l.text), 15, y, { maxWidth: W - 60 }); doc.text(rs(l.amount), W - 15, y, { align: 'right' }); y += 6; }
+  y += 6; doc.setFontSize(9.5);
   doc.setFillColor(244, 242, 238); doc.rect(12, y - 5, W - 24, 8, 'F');
   doc.setFont('helvetica', 'bold'); doc.text('Particulars', 15, y); doc.text('Amount', W - 15, y, { align: 'right' }); y += 8;
   doc.setFont('helvetica', 'normal');
@@ -54,8 +72,9 @@ export function receiptPdf(m) {
     doc.text(k, 15, y); doc.text(rs(v), W - 15, y, { align: 'right' });
     doc.setDrawColor(220); doc.setLineWidth(0.2); doc.line(12, y + 2.5, W - 12, y + 2.5); y += 8;
   });
+  if (m.workDone.length) { y += 1; doc.setFontSize(8); doc.setTextColor(90); const wl = doc.splitTextToSize(`Work done till ${m.date}: ${ascii(m.workDone.join(', '))}`, W - 24); doc.text(wl.slice(0, 3), 12, y); y += Math.min(3, wl.length) * 4 + 3; doc.setTextColor(0); }
   if (m.notes) { y += 2; doc.setFontSize(8.5); doc.setTextColor(90); doc.text(`Notes: ${ascii(m.notes)}`, 12, y, { maxWidth: W - 24 }); doc.setTextColor(0); y += 10; }
-  y = Math.max(y + 18, 172);
+  if (y + 16 > 186) { doc.addPage(); y = 40; } else y = Math.max(y + 16, 176);
   doc.setDrawColor(120); doc.line(14, y, 60, y); doc.line(W - 60, y, W - 14, y);
   doc.setFontSize(8.5); doc.text('Receiver signature', 14, y + 5); doc.text('Authorised signatory', W - 14, y + 5, { align: 'right' });
   doc.setFontSize(7.5); doc.setTextColor(130); doc.text('Computer-generated receipt from Factory Manager Pro. Re-downloads are identical to the original.', W / 2, 202, { align: 'center' });
@@ -70,7 +89,7 @@ export function receiptPdf(m) {
 function ascii(s) { return String(s ?? '').replace(/₹/g, 'Rs.').replace(/[–—]/g, '-').replace(/[^\x20-\x7E\xA0-\xFF]/g, '?').replace(/\?{2,}/g, '?'); }
 
 export async function receiptCanvas(m, scale = 2) {
-  const W = 540; const H = 760;
+  const W = 540; const H = 790 + m.paidFor.length * 24 + (m.workDone.length ? 40 : 0);
   const c = document.createElement('canvas'); c.width = W * scale; c.height = H * scale;
   const g = c.getContext('2d'); g.scale(scale, scale);
   const font = (w, s) => `${w} ${s}px system-ui, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", "Nirmala UI", sans-serif`;
@@ -92,6 +111,10 @@ export async function receiptCanvas(m, scale = 2) {
     g.fillStyle = '#7a8191'; g.font = font(400, 13); g.fillText(k, 28, y);
     g.fillStyle = '#1d2330'; g.font = font(600, 14); g.fillText(String(v || '—'), 160, y, W - 190); y += 26;
   }
+  { const bh = 34 + m.paidFor.length * 24; g.fillStyle = '#ecfdf3'; g.fillRect(28, y - 8, W - 56, bh); g.fillStyle = '#16a34a'; g.fillRect(28, y - 8, 4, bh);
+    g.fillStyle = '#15803d'; g.font = font(800, 11.5); g.fillText(m.type === 'Adjustment' ? 'ADJUSTMENT FOR' : 'THIS PAYMENT IS FOR', 42, y + 12); let yy = y + 36;
+    for (const l of m.paidFor) { g.fillStyle = '#1d2330'; g.font = font(600, 13.5); g.fillText(l.text, 42, yy, W - 190); g.textAlign = 'right'; g.font = font(700, 13.5); g.fillText(fmtINR(l.amount), W - 42, yy); g.textAlign = 'left'; yy += 24; }
+    y += bh + 8; }
   y += 10; g.fillStyle = '#f4f2ee'; g.fillRect(28, y - 18, W - 56, 30);
   g.fillStyle = '#4b5363'; g.font = font(700, 12); g.fillText('PARTICULARS', 40, y); g.textAlign = 'right'; g.fillText('AMOUNT', W - 40, y); g.textAlign = 'left';
   y += 34;
@@ -101,8 +124,9 @@ export async function receiptCanvas(m, scale = 2) {
     g.textAlign = 'right'; g.fillText(fmtINR(v), W - 40, y); g.textAlign = 'left';
     g.fillStyle = '#e3e0d9'; g.fillRect(28, y + 10, W - 56, 1); y += 36;
   });
+  if (m.workDone.length) { g.fillStyle = '#5b6372'; g.font = font(500, 11.5); wrap(g, `Work done till ${m.date}: ${m.workDone.join(', ')}`, 28, y, W - 56, 15); y += 38; }
   if (m.notes) { g.fillStyle = '#5b6372'; g.font = font(400, 12); wrap(g, `Notes: ${m.notes}`, 28, y + 4, W - 56, 16); }
-  y = 660;
+  y = H - 100;
   g.fillStyle = '#9aa0ab'; g.fillRect(36, y, 150, 1); g.fillRect(W - 186, y, 150, 1);
   g.fillStyle = '#5b6372'; g.font = font(400, 12); g.fillText('Receiver signature', 36, y + 18); g.textAlign = 'right'; g.fillText('Authorised signatory', W - 36, y + 18); g.textAlign = 'center';
   g.fillStyle = '#9aa0ab'; g.font = font(400, 10); g.fillText('Computer-generated receipt · Factory Manager Pro', W / 2, H - 20); g.textAlign = 'left';
@@ -134,7 +158,8 @@ export async function printReceipt(m) {
 
 export function whatsappText(m) {
   return [`*${m.factory}* — ${m.type} Receipt`, `Receipt: ${m.receiptNo}`, `Date: ${m.date}`, `Worker: ${m.workerName} (${m.workerCode})`,
-    `Work period: ${m.period}`, `Total earnings: ${fmtINR(m.rows[0][1])}`, `Previous payments: ${fmtINR(m.rows[1][1])}`,
+    `Work period: ${m.period}`, '', '*This payment is for:*', ...m.paidFor.map((l) => `• ${l.text}: ${fmtINR(l.amount)}`), '',
+    ...(m.workDone.length ? [`Work done till ${m.date}: ${m.workDone.join(', ')}`] : []), `Total earnings: ${fmtINR(m.rows[0][1])}`, `Previous payments: ${fmtINR(m.rows[1][1])}`,
     `*Paid now: ${fmtINR(m.current)}* via ${m.mode}`, `Balance: ${fmtINR(m.balance)}`, m.reversed ? '⚠️ This payment was REVERSED.' : '', '(Receipt file attached separately)'].filter(Boolean).join('\n');
 }
 export function shareWhatsApp(m) {

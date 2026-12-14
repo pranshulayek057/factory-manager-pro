@@ -1,11 +1,25 @@
-# QA Test Report — Factory Manager Pro v2.6 (no login, on-device)
+# QA Test Report — Factory Manager Pro v2.7 (on-device, optional encrypted sync)
 
 Run on 14 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrome via Playwright. Two suites:
-- `tests/core.test.mjs` (Node, real IndexedDB behaviour via `fake-indexeddb`): 38/38 passed (adds dues ageing, FIFO worker dues and statements).
+- `tests/core.test.mjs` (Node, real IndexedDB behaviour via `fake-indexeddb`): 42/42 passed. Adds multi-item production with remembered rates (atomic), pay-for-chosen-work vs other-amount allocation, and device sync (two devices merging both ways, edits, deletes, permanent-delete tombstones, encrypted cloud copy, wrong password, different owners never mixing, erase disconnects) against a simulated GitHub gist API.
 - `tests/e2e_qa.py` (Chrome against the real app over HTTP, with service worker): 44/44 checks passed.
 - `tests/e2e_v24.py` (Chrome; sales, owner funds, Cash Flow flows on desktop and a 390 px phone): 21/21 checks passed.
 - `tests/e2e_v25.py` (Chrome; inventory, supplier dues, stock out via sales, profit dashboard, Total Expenses with quick periods and month totals, optional Paid-from setting, phone layout): 41/41 checks passed.
 - `tests/e2e_v26.py` (Chrome; Dues page both ways, age highlighting, Home dues card, bill with previous dues in PDF / image / WhatsApp text, customer / supplier / worker statements as PDF and image, receive-payment updates dues by the exact amount, Hindi, 390 px phone with no sideways scroll and 44 px taps): 37/37 checks passed.
+- `tests/e2e_v27.py` (Chrome, PC + 390 px phone): 33/33 checks passed. It covers:
+  - ‹ › arrows on tab rows;
+  - multi-item production form with the total, remembered rates and auto-fill;
+  - pay for 3 of 4 kurtas, including the over-quantity warning;
+  - receipt PDF, PNG and WhatsApp text saying what the payment is for;
+  - other-amount receipt;
+  - PC ↔ phone sync through a simulated GitHub: encrypted secret gist, wrong password refused, data, edits, settings and deletes travelling both ways, another owner isolated, turning sync off keeps data;
+  - phone layout and 44 px controls.
+
+**Not tested against the real GitHub from this workspace:** no GitHub key can be created here. The real-account check is step 11 of the checklist below.
+
+**v2.7 notes:**
+- Two test runs failed once each because the test clicked before the screen was ready (the receipt WhatsApp button; the sale form's second item row in `e2e_v24`). Both passed on rerun, on both the source and the flat folder. These were test-timing issues, not app errors.
+- The original `e2e_qa.py` was updated for the new multi-item production form (same checks, new field selectors).
 
 **v2.6 defects found and fixed during testing:** the Dues icon on the Home card rendered huge; the kind filter chips were squeezed on phones; in the statement image the age label overlapped the next row, and in the PDFs (statement and bill) long descriptions or rates ran into the amount column — all fixed and re-checked visually.
 
@@ -97,3 +111,4 @@ Run on 14 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrom
 7. Settings → **Export JSON backup** on the phone → send the file to your PC → on the PC: Settings → **Restore / merge backup**.
 8. **Inventory:** Stock → New item (e.g. Cotton fabric, meters) → Stock purchase 100 × ₹120, pay ₹5,000 now → Suppliers tab shows the due → Pay. Make a sale of an inventory item and check that its stock goes down.
 9. **Expense Ledger:** check the timeline lists salaries, supplier payments and personal expenses, and that By category adds up to 100 %.
+11. **Device sync (real GitHub):** On the PC, open Settings → Sync between devices → Create GitHub key, then paste the key, choose a sync password and tap Connect. On the phone, enter the same key and password. Add a production entry on the phone; within about a minute (or after reopening the app) it appears on the PC.

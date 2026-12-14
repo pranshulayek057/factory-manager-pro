@@ -1,12 +1,29 @@
-# Factory Manager Pro 2.6
+# Factory Manager Pro 2.7
 
 A colourful, offline app for garment factory owners. It covers workers, attendance, piece-rate production, worker payments with receipts, **sales bills with customer dues**, **inventory (stock / raw material) with a profit dashboard**, an **Expense Ledger** of every expense, and a cashbook. It works on Android, iPhone and Windows/Mac, in English or हिन्दी.
 
-**No login.** All data is saved on the device. **₹0 cost**, and it works with no internet once opened.
+**No login.** All data is saved on the device, and you can switch on encrypted sync between your own devices. **₹0 cost**, and it works with no internet once opened.
 
 ![PC dashboard](./pc-dashboard.png)
 
-## What's new in 2.6
+## What's new in 2.7
+- **🔄 Sync between devices (Settings → Sync between devices):**
+  - **What it does:** the same data on your phone and PC. Changes appear on the other device by themselves: after every change, every minute while the app is open, and whenever you come back to the app.
+  - **Free and private:** your data is encrypted with your own sync password and kept in a secret place in **your own** GitHub account. Each owner has their own account and password, so data from two owners can never mix.
+  - **Setup (one time per device):**
+    1. Make a free GitHub account.
+    2. Tap **Create GitHub key**, set it to No expiration with only "gist" ticked, and copy the key.
+    3. Paste the key in the app, choose a sync password and tap **Connect & sync**. Use the same key and password on every device.
+- **🧺 Item-wise rates in production:**
+  - **One entry, several items:** record a worker's day with as many items as needed, each with its own rate (e.g. *Shirt press 10 × ₹5* and *Kurta press 4 × ₹8*). Tap **Add another item** for each extra line.
+  - **Rates are remembered:** new rates can be saved to the worker's rate card, so next time they fill in by themselves.
+- **💵 Receipts now say what the payment is for:**
+  - **For work done:** pick the items and how many, e.g. 3 of 5 kurtas. The amount fills itself and the receipt lists *Kurta press — 3 pieces × ₹8 = ₹24*.
+  - **Other amount:** any amount, e.g. ₹170 of ₹250. The receipt says *Part payment towards total earnings*.
+  - **Work done till date:** every receipt also lists all the work done up to that date, so the worker has clear proof.
+- **‹ › arrows on tab rows:** on a PC, rows of tabs that don't fit (e.g. Customise lists) get arrow buttons, and the mouse wheel scrolls them sideways.
+
+## What came in 2.6
 - **⏳ Dues / बकाया (Workspace → Dues, plus a card on Home):** everything still pending, in both directions, on one page.
   - **To receive:** customers' unpaid bills and advances that workers still have to pay back.
   - **To pay:** salary for work that hasn't been paid yet (oldest work first) and supplier purchases not yet paid.
@@ -134,6 +151,7 @@ Everything is in **one flat folder (no subfolders)**:
 | Lock the app with a PIN | Settings → **Security & PIN lock** (🔒 button in the top bar locks instantly) |
 | Get the newest version | Automatic. Or Settings → About → **Check for updates** / **Reload app** |
 | Colour theme, dark mode, language, sound, vibration | Settings → Appearance |
+| Same data on phone and PC (automatic) | Settings → 🔄 Sync between devices |
 | Backup / move data to another phone or PC | Settings → Export JSON backup → Restore / merge backup on the other device |
 
 **Accounting basis.** A worker payment automatically creates **one** linked "Labour / Worker Payment" factory expense. Editing or reversing the payment updates that expense, so nothing is counted twice. Unpaid earnings show as **Outstanding payables**. Receipts save their figures when the payment is recorded, so a re-download always matches the one you gave the worker.
@@ -144,7 +162,7 @@ Everything is in **one flat folder (no subfolders)**:
 - Never clear browser "site data" for github.io — that deletes the app's data.
 
 ## 4. Tests
-26 logic tests and 44 browser checks, all passing, including a real "publish a new version while the app is open" update test (see `QA_REPORT.md`). Known limitations are in `KNOWN_LIMITATIONS.md`.
+42 logic tests and 176 browser checks (44 + 21 + 41 + 37 + 33), all passing, including a real "publish a new version while the app is open" update test (see `QA_REPORT.md`). Known limitations are in `KNOWN_LIMITATIONS.md`.
 
 ## Licences
 App: MIT. Bundled: Chart.js and jsPDF (MIT); Inter, Plus Jakarta Sans and Noto Sans Devanagari fonts (SIL OFL, see `LICENSE-*`).

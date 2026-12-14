@@ -2,7 +2,7 @@
 // → ONE atomic LocalStore.commit (all records of an action saved together, or none).
 import { uuid, nowIso, isoDate, receiptNo, clone } from './util.js';
 import { lineTotalPaise, toMilli } from './money.js';
-import { PAYMENT_MODES, LABOUR_CATEGORY, paymentSnapshot, activePay, WALLETS, saleStatus, customerDues, customerKey, convertQty, purchaseExpenseCategory, purchaseStatus, supplierDues, supplierKey, activeMove, activeExp } from './calc.js';
+import { PAYMENT_MODES, LABOUR_CATEGORY, paymentSnapshot, activePay, WALLETS, saleStatus, customerDues, customerKey, convertQty, purchaseExpenseCategory, purchaseStatus, supplierDues, supplierKey, activeMove, activeExp, workerWorkBalance } from './calc.js';
 
 export const DEFAULT_DEPARTMENTS = ['Pressing', 'Stitching', 'Cutting', 'Packing', 'Finishing', 'Embroidery', 'Washing', 'Other'];
 export const DEFAULT_SETTINGS = () => ({
@@ -138,6 +138,48 @@ export class Repo {
     };
     return (await this._commit([{ coll: 'production', record: rec }]))[0];
   }
+  /**
+   * Several items of work by one worker in one go (e.g. 10 shirts @ ₹5 and 4 kurtas @ ₹8), saved atomically as one
+   * production entry per item. With rememberRates, the rates are also written to the worker's rate card (history kept).
+   */
+  async addProductionBatch(d) {
+    const w = await this.get('workers', d.workerId);
+    must(w && !w.deleted, 'Select a worker');
+    must(w.active !== false, 'Worker is inactive');
+    must(isDate(d.date), 'Valid date required');
+    const lines = (d.lines || []).filter((l) => l && (l.category || l.qty));
+    must(lines.length, 'Add at least one item of work');
+    const group = d.groupId || uuid();
+    const ops = []; const rateCard = [...(w.rates || [])]; let rateChanged = false;
+    lines.forEach((l, i) => {
+      must(l.category, `Item ${i + 1}: choose the work / item`);
+      const qty = Number(l.qty);
+      must(Number.isFinite(qty) && qty > 0 && toMilli(qty) > 0, `Item ${i + 1} (${l.category}): quantity must be greater than 0`);
+      must(Number.isInteger(l.ratePaise) && l.ratePaise >= 0, `Item ${i + 1} (${l.category}): rate must be 0 or more`);
+      ops.push({ coll: 'production', record: {
+        id: `${group}_${i}`, groupId: group, workerId: w.id, workerCode: w.code, workerName: w.name, date: d.date,
+        department: d.department || w.department || '', category: l.category, description: l.description || d.description || '',
+        qty, unit: l.unit || 'pieces', ratePaise: l.ratePaise, totalPaise: lineTotalPaise(qty, l.ratePaise),
+        batchRef: d.batchRef || '', notes: d.notes || '', status: 'approved', editHistory: [],
+      } });
+      if (d.rememberRates && l.ratePaise > 0) {
+        const cur = rateCard.find((r) => r.category === l.category);
+        if (!cur) { rateCard.push({ category: l.category, ratePaise: l.ratePaise, unit: l.unit || 'pieces' }); rateChanged = true; }
+        else if (cur.ratePaise !== l.ratePaise || (cur.unit || 'pieces') !== (l.unit || 'pieces')) { Object.assign(cur, { ratePaise: l.ratePaise, unit: l.unit || 'pieces' }); rateChanged = true; }
+      }
+    });
+    // the same item twice in one entry is almost always a typing mistake
+    const seen = new Set();
+    for (const l of lines) { const k = `${l.category}|${l.ratePaise}|${l.unit}`; must(!seen.has(k), `“${l.category}” is entered twice with the same rate — put the total quantity in one line`); seen.add(k); }
+    if (rateChanged) {
+      const hist = [...(w.rateHistory || [])];
+      for (const r of rateCard) { const old = (w.rates || []).find((x) => x.category === r.category); if (!old || old.ratePaise !== r.ratePaise) hist.push({ at: nowIso(), by: this.actor, category: r.category, from: old ? old.ratePaise : null, to: r.ratePaise }); }
+      ops.push({ coll: 'workers', record: { ...w, rates: rateCard.map((r) => ({ ...r })), rateHistory: hist }, expectRev: w.rev });
+      ops.push(this._audit('worker.rates', 'workers', w.id, { from: 'production entry' }));
+    }
+    const res = await this._commit(ops);
+    return res.filter((r) => r.coll === 'production');
+  }
   async editProduction(id, patch, reason) {
     must(String(reason || '').trim().length >= 3, 'An edit reason is required for approved entries');
     const p = await this.get('production', id); must(p && p.status !== 'void', 'Entry not found');
@@ -195,10 +237,25 @@ export class Repo {
     const txnId = d.txnId || uuid();
     const existing = await this.get('payments', txnId);
     if (existing) return existing;
+    // "Pay for work done": which items (and how many) this money is for — printed on the receipt.
+    let forWork = [];
+    if (type === 'payment' && Array.isArray(d.forWork) && d.forWork.length) {
+      const bal = workerWorkBalance(w.id, await this.all('production'), await this.all('payments'));
+      for (const l of d.forWork) {
+        const qty = Number(l.qty);
+        must(Number.isFinite(qty) && qty > 0, `Enter how many ${l.category} you are paying for`);
+        const g = bal.find((b) => b.category === l.category && b.ratePaise === l.ratePaise && b.unit === (l.unit || 'pieces'));
+        must(g, `No unpaid work found for ${l.category}`);
+        must(qty <= g.dueQty + 0.0005, `Only ${g.dueQty} ${g.unit} of ${l.category} are unpaid`);
+        forWork.push({ category: l.category, unit: g.unit, ratePaise: l.ratePaise, qty, amountPaise: lineTotalPaise(qty, l.ratePaise) });
+      }
+      must(forWork.reduce((s, l) => s + l.amountPaise, 0) === d.amountPaise, 'Amount must equal the work selected');
+    }
     const pay = {
       id: txnId, txnId, receiptNo: receiptNo(d.date, txnId), workerId: w.id, workerCode: w.code, workerName: w.name, department: w.department,
       date: d.date, type, amountPaise: d.amountPaise, mode: type === 'adjustment' ? 'Adjustment' : d.mode, paidFrom: wallet(d.paidFrom),
       periodFrom: d.periodFrom || '', periodTo: d.periodTo || '', notes: d.notes || '', status: 'active', history: [],
+      forWork, purpose: type === 'payment' ? (forWork.length ? 'work' : 'other') : type,
       createdAt: nowIso(),
     };
     const ops = await this._paymentOps(pay, w, this._audit(`payment.${type}`, 'payments', txnId, { amountPaise: pay.amountPaise, mode: pay.mode, worker: w.code }));
@@ -218,6 +275,8 @@ export class Repo {
     for (const k of Object.keys(changes)) next[k] = patch[k];
     must(Number.isInteger(next.amountPaise) && (next.type === 'adjustment' ? next.amountPaise !== 0 : next.amountPaise > 0), 'Amount must be greater than 0');
     must(next.type === 'adjustment' || PAYMENT_MODES.includes(next.mode), 'Invalid mode');
+    // A changed amount no longer matches the chosen work items → it becomes an "other amount" payment.
+    if (changes.amountPaise && next.forWork?.length) { changes.forWork = { from: next.forWork, to: [] }; next.forWork = []; next.purpose = 'other'; }
     next.history = [...(p.history || []), { at: nowIso(), by: this.actor, reason, changes }];
     const ops = await this._paymentOps(next, w, this._audit('payment.edit', 'payments', id, { reason, changes }));
     ops[0].expectRev = p.rev;

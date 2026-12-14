@@ -446,23 +446,65 @@ const prodDesc = (p) => `${p.category} · ${Math.round(Number(p.qty) * 1000) / 1
  * OLDEST work first; what remains unpaid is listed per production entry. If payments exceed the work,
  * the extra is an advance the worker has to repay.
  */
-export function workerDueItems(workerId, production, payments, { asOf } = {}) {
+/**
+ * Splits a worker's payments over the work they did.
+ * 1. A payment made "for work" (payment.forWork lines: category + unit + rate + qty) pays exactly those
+ *    items first (oldest matching entries first).
+ * 2. Everything else (other-amount payments, advances, negative adjustments, and any remainder) is
+ *    applied oldest-first to whatever is still unpaid.
+ * Returns the earning items with paid / due, and any money paid beyond the work (advance to recover).
+ */
+function allocateWorker(workerId, production, payments) {
   const earn = production.filter((p) => p.workerId === workerId && activeProd(p))
-    .map((p) => ({ date: p.date, at: p.createdAt || '', ref: p.id, desc: prodDesc(p), amount: p.totalPaise, kind: 'work' }));
+    .map((p) => ({ date: p.date, at: p.createdAt || '', ref: p.id, desc: prodDesc(p), amount: p.totalPaise, kind: 'work', category: p.category, unit: p.unit || 'pieces', ratePaise: p.ratePaise, qty: Number(p.qty) || 0, paid: 0 }));
   const pays = payments.filter((p) => p.workerId === workerId && activePay(p));
-  for (const a of pays.filter((p) => p.type === 'adjustment' && p.amountPaise > 0)) earn.push({ date: a.date, at: a.createdAt || '', ref: a.id, desc: `Adjustment · ${a.notes || ''}`, amount: a.amountPaise, kind: 'adjustment' });
+  for (const a of pays.filter((p) => p.type === 'adjustment' && p.amountPaise > 0)) earn.push({ date: a.date, at: a.createdAt || '', ref: a.id, desc: `Adjustment · ${a.notes || ''}`, amount: a.amountPaise, kind: 'adjustment', paid: 0 });
   earn.sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at));
-  let credit = pays.filter((p) => p.type !== 'adjustment').reduce((s, p) => s + p.amountPaise, 0) +
-    pays.filter((p) => p.type === 'adjustment' && p.amountPaise < 0).reduce((s, p) => s - p.amountPaise, 0);
-  const paidTotal = credit;
-  const items = [];
-  for (const e of earn) {
-    const paid = Math.min(credit, e.amount); credit -= paid;
-    if (e.amount - paid > 0) items.push({ ...e, paid, due: e.amount - paid, age: asOf ? daysBetween(e.date, asOf) : 0 });
+  let pool = pays.filter((p) => p.type === 'adjustment' && p.amountPaise < 0).reduce((s, p) => s - p.amountPaise, 0);
+  const paidTotal = pays.filter((p) => p.type !== 'adjustment').reduce((s, p) => s + p.amountPaise, 0) + pool;
+  for (const p of pays.filter((x) => x.type !== 'adjustment').sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt || '').localeCompare(b.createdAt || ''))) {
+    let rest = p.amountPaise;
+    if (p.type === 'payment' && Array.isArray(p.forWork)) {
+      for (const l of p.forWork) {
+        let left = Math.min(rest, l.amountPaise || 0); rest -= left;
+        for (const e of earn) {
+          if (!left) break;
+          if (e.kind !== 'work' || e.category !== l.category || e.ratePaise !== l.ratePaise || e.unit !== (l.unit || 'pieces')) continue;
+          const take = Math.min(left, e.amount - e.paid); e.paid += take; left -= take;
+        }
+        rest += left; // nothing left to match → treated like an other-amount payment
+      }
+    }
+    pool += rest;
   }
+  for (const e of earn) { const take = Math.min(pool, e.amount - e.paid); e.paid += take; pool -= take; }
+  return { earn, pays, pool, paidTotal };
+}
+
+export function workerDueItems(workerId, production, payments, { asOf } = {}) {
+  const { earn, pays, pool, paidTotal } = allocateWorker(workerId, production, payments);
+  const items = earn.filter((e) => e.amount - e.paid > 0).map(({ paid, ...e }) => ({ ...e, paid, due: e.amount - paid, age: asOf ? daysBetween(e.date, asOf) : 0 }));
   const earned = earn.reduce((s, e) => s + e.amount, 0);
   const lastPay = pays.filter((p) => p.type !== 'adjustment').sort((a, b) => b.date.localeCompare(a.date))[0];
-  return { items, totalDue: items.reduce((s, i) => s + i.due, 0), advanceToRecover: credit, earned, paid: paidTotal, lastPayDate: lastPay?.date || '' };
+  return { items, totalDue: items.reduce((s, i) => s + i.due, 0), advanceToRecover: pool, earned, paid: paidTotal, lastPayDate: lastPay?.date || '' };
+}
+
+/**
+ * Work done by a worker grouped by item (category + unit + rate), with how much of it is still unpaid —
+ * used by "Pay for work done" (e.g. pay for 3 of the 5 kurtas) and printed on the receipt.
+ */
+export function workerWorkBalance(workerId, production, payments, { excludePaymentId } = {}) {
+  const { earn } = allocateWorker(workerId, production, payments.filter((p) => p.id !== excludePaymentId));
+  const g = new Map();
+  for (const e of earn.filter((x) => x.kind === 'work')) {
+    const k = `${e.category}|${e.unit}|${e.ratePaise}`;
+    const r = g.get(k) || { key: k, category: e.category, unit: e.unit, ratePaise: e.ratePaise, doneQty: 0, amount: 0, paid: 0, from: e.date, to: e.date };
+    r.doneQty += e.qty; r.amount += e.amount; r.paid += e.paid; r.to = e.date > r.to ? e.date : r.to; r.from = e.date < r.from ? e.date : r.from;
+    g.set(k, r);
+  }
+  return [...g.values()].map((r) => ({ ...r, doneQty: Math.round(r.doneQty * 1000) / 1000, due: r.amount - r.paid,
+    dueQty: r.ratePaise > 0 ? Math.round(((r.amount - r.paid) / r.ratePaise) * 1000) / 1000 : 0 }))
+    .sort((a, b) => b.due - a.due || a.category.localeCompare(b.category));
 }
 
 /** Every open due in the business, both directions, grouped by person, oldest first. */

@@ -3,11 +3,12 @@ import { LocalStore, COLLECTIONS, NS } from './db.js';
 import { Repo } from './repo.js';
 import { debounce, esc, isoDate } from './util.js';
 import { t, setLang, getLang } from './i18n.js';
-import { icon, $, toast, destroyCharts, modal, countUp } from './dom.js';
+import { icon, $, toast, destroyCharts, modal, countUp, watchScrollers } from './dom.js';
+import { Sync } from './sync.js';
 import { installGlobalFeedback, fx, prefs } from './feedback.js';
 import { Lock, showLockScreen } from './lock.js';
 
-export const APP_VERSION = '2.6.0';
+export const APP_VERSION = '2.7.0';
 import { VIEWS } from './views.js';
 import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
@@ -100,7 +101,34 @@ export const backupInfo = () => {
   return { last, days, due, has };
 };
 export const markBackedUp = () => { ls.set('fmp.lastBackup', new Date().toISOString()); renderStatus(); };
+// ---------------------------------------------------------------- device sync (automatic)
+let syncTimer = null;
+function scheduleSync(ms = 4000) {
+  if (!S.syncOn) return;
+  clearTimeout(syncTimer); syncTimer = setTimeout(() => { syncTimer = null; S.sync.syncNow(); }, ms);
+}
+function startSync() {
+  S.sync.on((st) => { S.syncOn = st.status !== 'off'; renderStatus(); });
+  store.onChange((e) => { if (e.type === 'commit' || e.type === 'import') scheduleSync(3000); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') scheduleSync(400);
+    else if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; S.sync.syncNow(); } // send pending changes before the app goes to the background
+  });
+  addEventListener('online', () => scheduleSync(400));
+  setInterval(() => { if (document.visibilityState === 'visible') scheduleSync(0); }, 60000);
+  scheduleSync(800);
+}
+const agoShort = (iso) => { if (!iso) return ''; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? t('justNow') : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`; };
 function renderStatus() {
+  if (S.syncOn && S.sync) {
+    const st = S.sync.state; const chip = $('#statusChip'); if (!chip) return;
+    const label = st.status === 'syncing' ? t('syncing') : st.status === 'error' ? t('syncProblem') : st.status === 'offline' ? t('offlineSaved') : st.lastSync ? `${t('synced')} ${agoShort(st.lastSync)}` : t('syncOnShort');
+    chip.className = `chip sync ${st.status === 'error' ? 'warn' : st.status === 'syncing' ? 'busy' : ''}`;
+    chip.innerHTML = `<span class="dot"></span><span class="lbl">☁ ${esc(label)}</span>`;
+    chip.title = st.error || (st.lastSync ? `${t('lastSynced')}: ${new Date(st.lastSync).toLocaleString()}` : t('deviceSync'));
+    chip.setAttribute('aria-label', label);
+    return;
+  }
   const b = backupInfo();
   const label = !b.has ? t('savedOnDevice') : b.due ? t('backupDue') : `${t('backedUp')} ${b.days === 0 ? t('today').toLowerCase() : `${b.days}d`}`;
   const chip = $('#statusChip');
@@ -211,7 +239,7 @@ function openQuickAdd() {
   });
 }
 
-const ctx = () => ({ S, store, t, fx, prefs, APP_VERSION, lockApp: () => lockApp(), refreshLock: () => refreshLockState(), checkForUpdate: () => checkForUpdate(), refreshShell: async () => { await loadData(); renderShell(); renderView(false); }, rerender: () => renderView(false), reload: async () => { await loadData(); renderView(false); }, theme, doInstall, canInstall, backupInfo, markBackedUp });
+const ctx = () => ({ S, store, t, fx, prefs, APP_VERSION, lockApp: () => lockApp(), refreshLock: () => refreshLockState(), checkForUpdate: () => checkForUpdate(), sync: S.sync, refreshShell: async () => { await loadData(); renderShell(); renderView(false); }, rerender: () => renderView(false), reload: async () => { await loadData(); renderView(false); }, theme, doInstall, canInstall, backupInfo, markBackedUp });
 
 const CRUMB = { overview: () => new Date().toLocaleDateString(getLang() === 'hi' ? 'hi-IN' : 'en-IN', innerWidth < 600 ? { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) };
 const ORDER = ['overview', 'dues', 'attendance', 'production', 'payments', 'sales', 'inventory', 'expenseLedger', 'myMoney', 'factoryExpenses', 'personalExpenses', 'reports', 'workers', 'settings'];
@@ -337,6 +365,7 @@ async function boot() {
   S.deviceId = await store.deviceId();
   installGlobalFeedback();
   S.repo = new Repo(store, S.ns, { actor: 'owner', deviceId: S.deviceId });
+  S.sync = new Sync(store, S.ns); S.syncOn = await S.sync.enabled();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   setupUpdates();
   await refreshLockState();
@@ -348,6 +377,8 @@ async function boot() {
   await loadData();
   renderShell();
   renderView(true);
+  watchScrollers();
+  startSync();
   try { if (sessionStorage.getItem('fmp.justUpdated')) { sessionStorage.removeItem('fmp.justUpdated'); setTimeout(() => toast(`${t('updated')} · v${APP_VERSION} ✨`, 'good'), 600); } } catch { /* */ }
   S.today = isoDate();
   // Midnight rollover: refresh "today" figures if the app stays open

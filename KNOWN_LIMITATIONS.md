@@ -4,9 +4,9 @@
 |---|---|---|
 | PIN lock | The PIN stops other people from opening the app on your device. The data inside the browser is not itself encrypted: someone with your unlocked device and technical skills (browser developer tools) could still read it. If you forget both the PIN and the recovery code, the only way back in is to erase the device and restore a backup. | Keep the recovery code safe. Use password-protected backups for files you store or share. |
 | Updating from v2.0/2.1 | Those versions don't have auto-update, so the first switch needs one manual close and reopen (or Ctrl+Shift+R). | From v2.2 onward it's automatic. |
-| No login / no cloud | Data lives only in the browser on each device. Phone and PC don't sync automatically. | Move data with **Export / Restore backup** (merge, no duplicates). Back up weekly. |
+| Device sync (v2.7) | Optional. It needs a free GitHub account and a one-time GitHub key with only the “gist” permission. Without sync, data lives only in the browser on each device. | Settings → **Sync between devices**. Without sync, move data with **Export / Restore backup**. Keep weekly backups either way. |
 | Browser storage | Clearing browser/site data, or uninstalling the browser, deletes the app's data. iPhone may clear storage of apps not opened for several weeks. | Install the app, open it regularly, keep backup files outside the phone. |
-| Two devices editing the same record | A restore keeps the newer version of each record (no field-by-field merge). | Use one main device for entries and the other mainly for viewing, or restore before you start editing. |
+| Two devices editing the SAME record | Sync keeps the most recently saved version of that record (going by each device's clock). It does not merge the fields. New entries made on both devices are always kept. | Keep the date/time on your phone and PC set automatically. Avoid editing the same entry on two devices at the same moment. |
 | Hindi in PDF | PDF receipts use built-in PDF fonts: `₹` prints as `Rs.` and Hindi names as `?`. | Use the **PNG/JPG** receipt for Hindi names — it shows ₹ and Hindi correctly. |
 | Hindi coverage | Menus, titles and main labels are translated; some help texts and your own entries stay as typed. | — |
 | WhatsApp | A web page can't attach a file to WhatsApp automatically. The app opens the chat with a summary and downloads the PNG for you to attach. | On Android, **Share** attaches the PDF directly. |
@@ -17,7 +17,7 @@
 
 ## Sales and My Money (v2.4)
 - Bills are simple sale bills, not GST tax invoices: there is no GSTIN, HSN code or tax split yet.
-- Stock is not tracked: selling items does not reduce any stock count.
+- (Fixed in v2.5: stock is tracked and sales reduce it.)
 - “Change in my pocket” is the change during the dates you pick (money in minus money out), not a running wallet balance, because the app doesn't know how much cash you had in your pocket to begin with.
 - Old entries made before v2.4 have no “Paid from” choice, so they count as 🏭 factory money. Edit an old payment or expense to switch it to 👛 My pocket.
 
@@ -27,3 +27,18 @@
 - No batch/lot, colour/size variants, multiple warehouses or GST input credit yet.
 - Items made in your own factory show profit only when you enter a cost per unit for the "Produced" entry. Otherwise "—" is shown instead of guessing.
 - Only pieces ↔ dozens convert automatically; any other unit must match the item's stock unit.
+
+## Item-wise rates, pay-for-work and device sync (v2.7)
+- **Pay for work done.** A payment can name the items it pays for, e.g. 3 of 5 kurtas.
+  - "Other amount" payments and advances are used for the **oldest** unpaid work first, so an item's "unpaid" quantity can show a fraction (e.g. 40.75 pieces) after a part payment.
+  - If you change the amount of a pay-for-work payment, it becomes an "Other amount" payment. The edit is recorded in the audit log.
+- **The sync password cannot be recovered.** The app and GitHub never store it. If you forget it:
+  1. Turn sync off.
+  2. Delete the gist named "Factory Manager Pro — encrypted sync" on github.com.
+  3. Connect again with a new password. Your device keeps its data.
+- **Bill photos are not synced.** They stay on the device where they were added, and are included in backup files when "Include bill photos" is ticked.
+- **The PIN lock is per device.** Theme, language and sound settings are also per device. Factory profile, lists, workers and all entries are synced.
+- **Sync needs internet.** Offline changes are kept and sent automatically when the device is back online. With very large data (tens of thousands of entries) the first sync can take a few seconds.
+- **Your GitHub key is stored only on the device you paste it into.** If a device is lost:
+  1. Delete the key on GitHub (Settings → Developer settings → Tokens).
+  2. Create a new key and connect your other devices again.

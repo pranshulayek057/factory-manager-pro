@@ -81,6 +81,7 @@ function earn(body, ctx, opts) {
 }
 
 export function productionForm(ctx, p = null) {
+  if (!p) return addProductionForm(ctx);
   const { S } = ctx; const s = S.settings;
   const editing = Boolean(p);
   modal({
@@ -151,4 +152,104 @@ export async function deleteProductionFlow(ctx, p) {
   if (reason === null) return;
   const g = await ctx.S.repo.deleteProduction(p.id, reason);
   undoToast(ctx, `${t('deletedMsg')} · ${money(p.totalPaise)}`, g);
+}
+
+/**
+ * New production entry: one worker, one date, any number of items — each with its own rate
+ * (e.g. Shirt press 10 × ₹5 and Kurta press 4 × ₹8). Rates come from the worker's rate card and can be remembered.
+ */
+function addProductionForm(ctx) {
+  const { S } = ctx; const s = S.settings;
+  const catOpts = (w, cur) => {
+    const mine = (w?.rates || []).map((r) => r.category).filter((c, i, a) => a.indexOf(c) === i);
+    const others = s.categories.map((c) => c.name).filter((c) => !mine.includes(c));
+    return opt('', `— ${t('workItem')} —`) + (mine.length ? `<optgroup label="${esc(w.name)} · ${esc(t('rateCard'))}">${mine.map((c) => opt(c, c, cur)).join('')}</optgroup>` : '') + `<optgroup label="${esc(t('allItems'))}">${others.map((c) => opt(c, c, cur)).join('')}</optgroup>`;
+  };
+  const lineHtml = (w) => `<div class="pl-row">
+      <div class="field pl-cat"><label>${t('workItem')} *</label><div class="sel-add"><select data-l="category">${catOpts(w, '')}</select><button type="button" class="btn icon soft" data-newcat aria-label="${t('newCategory')}" title="${t('newCategory')}">${icon('plus')}</button></div></div>
+      <div class="field pl-qty"><label>${t('qty')} *</label><input data-l="qty" inputmode="decimal" placeholder="0"></div>
+      <div class="field pl-unit"><label>${t('unit')}</label><select data-l="unit">${s.units.map((u) => opt(u, u, 'pieces')).join('')}</select></div>
+      <div class="field pl-rate"><label>${t('ratePerUnit')} (₹) *</label><input data-l="rate" inputmode="decimal" placeholder="0.00"></div>
+      <div class="pl-tot"><small>${t('total')}</small><b data-l="tot">₹0.00</b></div>
+      <button type="button" class="btn icon del pl-del" data-rm aria-label="${t('removeItem')}" title="${t('removeItem')}">${icon('trash')}</button>
+      <p class="hint pl-hint" data-l="hint"></p></div>`;
+  modal({
+    title: t('addProduction'), wide: true,
+    body: `<div class="form">
+      ${field(t('worker') + ' *', `<select name="workerId" required>${opt('', t('selectWorker'))}${workerOptions(S.data.workers, S.ui.production?.workerId, { activeOnly: true })}</select>`)}
+      ${field(t('date') + ' *', `<input type="date" name="date" required value="${today()}">`)}
+      <div class="full"><div class="pl-head"><b>${t('workDone')}</b><span class="hint">${t('workDoneHint')}</span></div><div id="pLines"></div>
+        <button type="button" class="btn soft" id="addLine" style="margin-top:8px">${icon('plus')} ${t('addAnotherItem')}</button></div>
+      ${field(t('department'), `<select name="department">${s.departments.map((d) => opt(d, d)).join('')}</select>`)}
+      ${field(t('batchRef'), `<input name="batchRef">`)}
+      ${field(t('description'), `<input name="description" placeholder="${esc(t('descPlaceholder'))}">`, 'full')}
+      ${field(t('notes'), `<textarea name="notes"></textarea>`, 'full')}
+      <label class="check full" id="remWrap" hidden><input type="checkbox" name="remember" checked> <span id="remTxt"></span></label>
+      <div class="calc-box full"><span>${t('total')}</span><span id="calcTotal">₹0.00</span></div>
+    </div>`,
+    onOpen: (f) => {
+      const box = f.querySelector('#pLines');
+      const worker = () => S.workerMap[f.workerId.value];
+      const rows = () => [...box.querySelectorAll('.pl-row')];
+      const q = (r, k) => r.querySelector(`[data-l="${k}"]`);
+      const refresh = () => {
+        const w = worker(); let sum = 0; const newRates = [];
+        rows().forEach((r) => {
+          const tot = lineTotalPaise(Number(String(q(r, 'qty').value).replace(/,/g, '')), toPaise(q(r, 'rate').value));
+          q(r, 'tot').textContent = Number.isFinite(tot) ? money(tot) : '—'; if (Number.isFinite(tot)) sum += tot;
+          const card = w?.rates?.find((x) => x.category === q(r, 'category').value);
+          const rp = toPaise(q(r, 'rate').value);
+          if (q(r, 'category').value && Number.isFinite(rp) && rp > 0 && (!card || card.ratePaise !== rp)) newRates.push(`${q(r, 'category').value} ₹${fromPaise(rp)}`);
+        });
+        f.querySelector('#calcTotal').textContent = money(sum);
+        rows().forEach((r) => { const card = w?.rates?.find((x) => x.category === q(r, 'category').value); if (!card && q(r, 'rate').value) q(r, 'hint').textContent = ''; });
+        rows().forEach((r) => { r.querySelector('[data-rm]').hidden = rows().length === 1; });
+        f.querySelector('#remWrap').hidden = !w || !newRates.length;
+        f.querySelector('#remTxt').textContent = w ? `${t('rememberRates')} ${w.name}: ${newRates.join(', ')}` : '';
+      };
+      const autoRate = (r) => {
+        const w = worker(); const c = q(r, 'category').value;
+        const card = w?.rates?.find((x) => x.category === c);
+        const cat = s.categories.find((x) => x.name === c);
+        if (card) { q(r, 'rate').value = fromPaise(card.ratePaise); q(r, 'unit').value = card.unit || 'pieces'; q(r, 'hint').textContent = `${t('rateFromCard')} ${w.name}.`; }
+        else { q(r, 'hint').textContent = c ? t('noRateYet') : ''; }
+        if (cat?.department && rows()[0] === r) f.department.value = cat.department;
+        refresh();
+      };
+      const bindRow = (r) => {
+        q(r, 'category').addEventListener('change', () => autoRate(r));
+        ['qty', 'rate'].forEach((k) => q(r, k).addEventListener('input', refresh)); q(r, 'unit').addEventListener('change', refresh);
+        r.querySelector('[data-rm]').onclick = () => { r.remove(); refresh(); };
+        r.querySelector('[data-newcat]').onclick = () => itemForm(ctx, 'categories', null, (name) => {
+          if (!s.categories.some((c) => c.name === name)) s.categories.push({ name, department: f.department.value });
+          rows().forEach((x) => { const cur = q(x, 'category').value; q(x, 'category').innerHTML = catOpts(worker(), cur); });
+          q(r, 'category').value = name; autoRate(r);
+        });
+      };
+      const addRow = (focus) => { box.insertAdjacentHTML('beforeend', lineHtml(worker())); const r = rows().at(-1); bindRow(r); refresh(); if (focus) q(r, 'category').focus(); return r; };
+      const fillForWorker = () => {
+        const w = worker();
+        rows().forEach((r) => { const cur = q(r, 'category').value; q(r, 'category').innerHTML = catOpts(w, cur); });
+        if (w?.department) f.department.value = w.department;
+        // a fresh form for a worker with a single rate: pick it straight away
+        const r0 = rows()[0]; if (w && rows().length === 1 && !q(r0, 'category').value && (w.rates || []).length === 1) { q(r0, 'category').value = w.rates[0].category; autoRate(r0); }
+        else rows().forEach((r) => { if (q(r, 'category').value) autoRate(r); });
+        refresh();
+      };
+      addRow(false); fillForWorker();
+      f.workerId.addEventListener('change', fillForWorker);
+      f.querySelector('#addLine').onclick = () => addRow(true);
+    },
+    onSubmit: async (f) => {
+      const lines = [...f.querySelectorAll('.pl-row')].map((r) => ({
+        category: r.querySelector('[data-l="category"]').value, qty: Number(String(r.querySelector('[data-l="qty"]').value).replace(/,/g, '')),
+        unit: r.querySelector('[data-l="unit"]').value, ratePaise: toPaise(r.querySelector('[data-l="rate"]').value),
+      })).filter((l) => l.category || l.qty);
+      for (const l of lines) if (!Number.isFinite(l.ratePaise)) throw new Error(`${l.category || t('workItem')}: ${t('enterValidRate')}`);
+      const recs = await S.repo.addProductionBatch({ workerId: f.workerId.value, date: f.date.value, department: f.department.value, batchRef: f.batchRef.value,
+        description: f.description.value, notes: f.notes.value, lines, rememberRates: !f.querySelector('#remWrap').hidden && f.remember.checked });
+      (S.ui.production ||= {}).workerId = f.workerId.value;
+      toast(`${t('productionSaved')} · ${recs.length} ${recs.length > 1 ? t('itemsWord') : t('itemWord')} · ${money(recs.reduce((a, r) => a + r.totalPaise, 0))}`, 'good');
+    },
+  });
 }

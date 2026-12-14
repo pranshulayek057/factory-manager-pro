@@ -211,3 +211,39 @@ export function countUp(root) {
 
 export const CAT_COLORS = ['#6366f1', '#10b981', '#f43f5e', '#f59e0b', '#8b5cf6', '#0ea5e9', '#ec4899', '#14b8a6', '#f97316', '#84cc16', '#06b6d4', '#a855f7'];
 export const catColor = (name = '') => { let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return CAT_COLORS[h % CAT_COLORS.length]; };
+
+// ---------------------------------------------------------------- scrollable tab rows: ‹ › arrows
+// Any row of tabs / chips that is wider than the screen gets arrow buttons (needed on a PC with a mouse;
+// on phones you can also swipe). The mouse wheel scrolls the row sideways too.
+const SCROLLERS = '.tabs, .dues-chips, .period-chips';
+function updateArrows(wrap) {
+  const sc = wrap.querySelector(':scope > .hs-track'); if (!sc) return;
+  const over = sc.scrollWidth - sc.clientWidth > 2;
+  wrap.classList.toggle('overflowing', over);
+  const left = over && sc.scrollLeft > 2; const right = over && sc.scrollLeft < sc.scrollWidth - sc.clientWidth - 2;
+  wrap.querySelector('.hs-prev').hidden = !left; wrap.querySelector('.hs-next').hidden = !right;
+  wrap.classList.toggle('can-left', left); wrap.classList.toggle('can-right', right);
+}
+const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver((es) => es.forEach((e) => { const w = e.target.closest('.hs-wrap'); if (w) updateArrows(w); })) : null;
+export function enhanceScrollers(root = document) {
+  root.querySelectorAll(SCROLLERS).forEach((sc) => {
+    if (sc.closest('.hs-wrap') || sc.closest('.modal-foot')) return;
+    const wrap = document.createElement('div'); wrap.className = `hs-wrap ${sc.classList.contains('tabs') ? 'is-tabs' : ''}`;
+    sc.parentNode.insertBefore(wrap, sc); wrap.appendChild(sc); sc.classList.add('hs-track');
+    const mk = (cls, label, dir) => { const b = document.createElement('button'); b.type = 'button'; b.className = `hs-arrow ${cls}`; b.setAttribute('aria-label', label); b.title = label; b.hidden = true;
+      b.innerHTML = dir < 0 ? '‹' : '›'; b.onclick = () => sc.scrollBy({ left: dir * Math.max(160, sc.clientWidth * 0.7), behavior: 'smooth' }); return b; };
+    wrap.prepend(mk('hs-prev', 'Scroll left', -1)); wrap.append(mk('hs-next', 'Scroll right', 1));
+    sc.addEventListener('scroll', () => updateArrows(wrap), { passive: true });
+    sc.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && sc.scrollWidth > sc.clientWidth + 2) { const before = sc.scrollLeft; sc.scrollLeft += e.deltaY; if (sc.scrollLeft !== before) e.preventDefault(); } }, { passive: false });
+    ro?.observe(sc);
+    const act = sc.querySelector('.active, .on, [aria-selected="true"]');
+    if (act && sc.scrollWidth > sc.clientWidth) sc.scrollLeft = Math.max(0, act.offsetLeft - (sc.clientWidth - act.offsetWidth) / 2);
+    updateArrows(wrap);
+  });
+}
+let hsQueued = false;
+export function watchScrollers() {
+  const run = () => { hsQueued = false; enhanceScrollers(); };
+  new MutationObserver(() => { if (!hsQueued) { hsQueued = true; requestAnimationFrame(run); } }).observe(document.body, { childList: true, subtree: true });
+  run();
+}

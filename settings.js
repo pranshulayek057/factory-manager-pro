@@ -30,15 +30,17 @@ export function render(v, ctx) {
 
       <section class="card" id="secCard"><div class="card-head"><h2>${icon('lock').replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}${t('security')}</h2><span class="badge ${S.lockOn ? 'good' : ''}" id="pinBadge">${S.lockOn ? t('pinOn') : t('pinOff')}</span></div><div id="secBody"></div></section>
 
+      <section class="card" id="syncCard"><div id="syncBody"></div></section>
+
       <section class="card"><div class="card-head"><h2>${t('backup')}</h2>${b.due ? `<span class="badge warn">${t('backupDue')}</span>` : b.last ? `<span class="badge good">${t('backedUp')}</span>` : ''}</div>
-        <p class="muted small">All your data is saved <b>only on this device</b> (no login, no cloud). Download a backup file every week and keep it in Google Drive, WhatsApp to yourself, email or a pen drive. Restoring <b>merges</b>: newer entries win and nothing is deleted.</p>
+        <p class="muted small">All your data is saved on this device${S.syncOn ? ' and in your encrypted sync copy' : ' (no login)'}. Download a backup file every week and keep it in Google Drive, WhatsApp to yourself, email or a pen drive. Restoring <b>merges</b>: newer entries win and nothing is deleted.</p>
         <div class="btn-row" style="margin-top:14px"><button class="btn primary" id="exp">${icon('download')} ${t('exportJson')}</button><label class="btn" for="imp">${icon('upload')} ${t('importJson')}</label><input type="file" id="imp" accept="application/json,.json" class="sr-only"></div>
         <label class="check-row" style="margin-top:6px"><input type="checkbox" id="incPh" checked> Include bill photos</label>
         <label class="check-row"><input type="checkbox" id="encBk"> 🔐 ${t('protectBackup')}</label>
         <div class="field" id="encPwBox" hidden><label>${t('backupPassword')}</label><input type="password" id="encPw" autocomplete="new-password" placeholder="At least 4 characters — don't forget it"></div>
         <div id="storageInfo" class="hint" style="margin-top:6px"></div>
         <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:650;min-height:44px;display:flex;align-items:center">${t('transfer')}</summary>
-          <ol class="small muted" style="margin:6px 0 0;padding-left:20px;line-height:1.9"><li>On this device: <b>${t('exportJson')}</b>.</li><li>Send the file to the other device (WhatsApp, email, Drive or USB).</li><li>On the other device open the app → ${t('settings')} → <b>${t('importJson')}</b> → choose the file.</li><li>Repeat whenever you switch devices. Entries made on both sides are merged.</li></ol></details>
+          <ol class="small muted" style="margin:6px 0 0;padding-left:20px;line-height:1.9"><li>On this device: <b>${t('exportJson')}</b>.</li><li>Send the file to the other device (WhatsApp, email, Drive or USB).</li><li>On the other device open the app → ${t('settings')} → <b>${t('importJson')}</b> → choose the file.</li><li>Repeat whenever you switch devices. Entries made on both sides are merged.</li><li><b>Easier:</b> turn on <b>${t('deviceSync')}</b> (above) and this happens by itself.</li></ol></details>
       </section>
 
       <section class="card"><div class="card-head"><h2>${t('install')}</h2></div>
@@ -142,6 +144,7 @@ export function render(v, ctx) {
   v.querySelector('#swHaptic').onchange = (e) => { ctx.prefs.set('haptic', e.target.checked); if (e.target.checked) ctx.fx.success(); };
 
   securityCard(v.querySelector('#secBody'), ctx);
+  syncCard(v.querySelector('#syncBody'), ctx);
   binCard(v.querySelector('#binBody'), ctx);
   v.querySelector('#reloadApp').onclick = () => location.reload();
   v.querySelector('#chkUpd').onclick = async (e) => {
@@ -153,7 +156,7 @@ export function render(v, ctx) {
   v.querySelector('#erase').onclick = () => {
     modal({
       title: t('eraseAll'), submitLabel: t('eraseAll'),
-      body: `<div class="banner bad">This permanently deletes every worker, entry, payment and expense on this device. Download a backup first if you may need it.</div><div class="field"><label>Type <b>ERASE</b> to confirm</label><input name="c" autocomplete="off"></div>`,
+      body: `<div class="banner bad">This permanently deletes every worker, entry, payment and expense <b>on this device</b>. Download a backup first if you may need it. If device sync is on, this device is disconnected first — your cloud copy and other devices keep their data.</div><div class="field"><label>Type <b>ERASE</b> to confirm</label><input name="c" autocomplete="off"></div>`,
       onSubmit: async (f) => {
         if (f.c.value.trim() !== 'ERASE') throw new Error('Type ERASE in capital letters to confirm');
         await S.repo.store.eraseAll(S.ns); await Lock.disable(S.repo.store); try { localStorage.removeItem('fmp.lastBackup'); } catch { /* */ }
@@ -249,4 +252,70 @@ async function binCard(box, ctx) {
     for (const e of bin) await S.repo.deleteForever(e.group);
     toast(t('binEmpty'));
   };
+}
+
+// ---------------------------------------------------------------- device sync
+const TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=Factory%20Manager%20Pro%20sync';
+export function ago(iso) {
+  if (!iso) return '—';
+  const s = Math.round((Date.now() - Date.parse(iso)) / 1000);
+  if (s < 45) return t('justNow'); const m = Math.round(s / 60); if (m < 60) return `${m} ${t('minAgo')}`;
+  const h = Math.round(m / 60); if (h < 24) return `${h} ${t('hrAgo')}`; return new Date(iso).toLocaleString();
+}
+async function syncCard(box, ctx) {
+  const { S } = ctx; const sync = S.sync;
+  const cfg = await sync.config(); const st = sync.state; const last = await S.repo.store.getMeta('syncLast', null);
+  const head = (on) => `<div class="card-head"><h2>🔄 ${t('deviceSync')}</h2><span class="badge ${on ? (st.status === 'error' ? 'warn' : 'good') : ''}">${on ? (st.status === 'error' ? t('syncProblem') : t('on')) : t('off')}</span></div>`;
+  if (!cfg?.gistId) {
+    box.innerHTML = `${head(false)}
+      <p class="muted small">${t('syncIntro')}</p>
+      <ol class="sync-steps">
+        <li><b>${t('syncStep1')}</b> <a href="https://github.com/signup" target="_blank" rel="noopener">github.com/signup</a> <span class="muted small">(${t('syncStep1b')})</span></li>
+        <li><b>${t('syncStep2')}</b><div class="btn-row" style="margin:6px 0"><a class="btn sm" href="${TOKEN_URL}" target="_blank" rel="noopener">${icon('lock')} ${t('createKey')}</a></div><span class="muted small">${t('syncStep2b')}</span></li>
+        <li><b>${t('syncStep3')}</b></li>
+      </ol>
+      <form id="syncForm" class="form" autocomplete="off" style="margin-top:6px">
+        <div class="field full"><label>${t('githubKey')}</label><input name="token" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_…" required></div>
+        <div class="field"><label>${t('syncPassword')}</label><input name="pw" type="password" autocomplete="new-password" minlength="6" required placeholder="${t('min6')}"></div>
+        <div class="field"><label>${t('syncPassword2')}</label><input name="pw2" type="password" autocomplete="new-password" minlength="6" required></div>
+        <p class="hint full">${t('syncPwHint')}</p>
+        <div class="btn-row full"><button class="btn primary" type="submit" id="syncGo">🔄 ${t('connectSync')}</button></div>
+        <p class="hint full err" id="syncErr" hidden></p>
+      </form>`;
+    const f = box.querySelector('#syncForm');
+    f.onsubmit = async (e) => {
+      e.preventDefault(); const err = box.querySelector('#syncErr'); err.hidden = true;
+      if (f.pw.value !== f.pw2.value) { err.textContent = t('pwMismatch'); err.hidden = false; return; }
+      const btn = box.querySelector('#syncGo'); btn.disabled = true; btn.textContent = `⏳ ${t('connecting')}`;
+      try {
+        const r = await sync.connect({ token: f.token.value, password: f.pw.value });
+        S.syncOn = true; ctx.fx?.success?.();
+        toast(`${t('syncConnected')}${r?.pulled ? ` · ${r.pulled} ${t('entriesReceived')}` : ''}`, 'good');
+        await ctx.reload(); syncCard(box, ctx);
+      } catch (x) { err.textContent = x.message; err.hidden = false; btn.disabled = false; btn.textContent = `🔄 ${t('connectSync')}`; }
+    };
+    return;
+  }
+  const lastAt = st.lastSync || last?.at;
+  box.innerHTML = `${head(true)}
+    <div class="sync-state ${st.status}">
+      <div><small>${t('connectedAs')}</small><b>${cfg.login ? '@' + esc(cfg.login) : 'GitHub'}</b></div>
+      <div><small>${t('thisDevice')}</small><b>${esc(cfg.device || '')}</b></div>
+      <div><small>${t('lastSynced')}</small><b id="syncAgo">${st.status === 'syncing' ? `⏳ ${t('syncing')}` : esc(ago(lastAt))}</b></div>
+    </div>
+    ${st.error ? `<div class="banner ${st.status === 'offline' ? '' : 'warn'}" style="margin-top:10px">${esc(st.error)}</div>` : ''}
+    ${(st.lastDevice || last?.lastDevice) ? `<p class="hint">${t('lastChangeFrom')}: ${esc(st.lastDevice || last.lastDevice)}</p>` : ''}
+    <p class="muted small" style="margin-top:8px">${t('syncAuto')}</p>
+    <div class="btn-row" style="margin-top:12px"><button class="btn primary" id="syncNow">🔄 ${t('syncNow')}</button><button class="btn" id="syncOff">${t('turnOffSync')}</button></div>`;
+  box.querySelector('#syncNow').onclick = async (e) => {
+    e.currentTarget.disabled = true;
+    try { const r = await sync.syncNow({ reason: 'manual' }); toast(r?.pulled ? `${t('synced')} · ${r.pulled} ${t('entriesReceived')}` : t('synced'), 'good'); }
+    catch (x) { toast(x.message, 'bad'); }
+    syncCard(box, ctx);
+  };
+  box.querySelector('#syncOff').onclick = async () => {
+    if (!(await confirmBox(t('turnOffSync'), t('turnOffSyncMsg'), t('turnOffSync')))) return;
+    await sync.disconnect(); S.syncOn = false; toast(t('syncTurnedOff')); syncCard(box, ctx);
+  };
+  if (!box._unsub) { box._unsub = sync.on(() => { if (document.body.contains(box)) syncCard(box, ctx); else { box._unsub?.(); } }); }
 }
