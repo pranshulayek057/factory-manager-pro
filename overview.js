@@ -100,7 +100,7 @@ export function render(v, ctx) {
         ${recent.length ? `<div class="mini-list">${recent.map((r) => `<div class="row"><span class="k-ico" style="width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--a-50);color:var(--a-600)">${icon(r.ic).replace('<svg', '<svg width="18" height="18"')}</span><div style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.title)}</b><span class="small muted">${esc(r.sub)}</span></div><div class="num"><b>${r.amt}</b></div></div>`).join('')}</div>`
         : emptyState('Nothing recorded yet', '', 'clock')}</section>
     </div>
-    <p class="thanks-note"><span aria-hidden="true">🙏</span> ${esc(t('specialThanks'))}</p>`;
+    <p class="thanks-note"><span class="h" aria-hidden="true">❤️</span>${esc(t('specialThanks'))}<span class="h" aria-hidden="true">❤️</span></p>`;
 
   bindTracker(v, ctx);
   const qc = v.querySelector('#quote');

@@ -69,7 +69,7 @@ export function render(v, ctx) {
       <section class="card" id="binCard"><div class="card-head"><h2>♻️ ${t('recycleBin')}</h2><span class="badge" id="binCount"></span></div><div id="binBody"></div></section>
 
       <section class="card"><div class="card-head"><h2>${t('aboutApp')}</h2></div>
-        <dl class="kv small"><dt>Version</dt><dd>${ctx.APP_VERSION}</dd><dt>${t('device')}</dt><dd style="font-family:var(--mono)">${esc(S.deviceId.slice(0, 8))}</dd><dt>Data</dt><dd>${t('savedOnDevice')}</dd><dt>${t('thanksLabel')}</dt><dd>Pranshu Layek 🙏</dd></dl>
+        <dl class="kv small"><dt>Version</dt><dd>${ctx.APP_VERSION}</dd><dt>${t('device')}</dt><dd style="font-family:var(--mono)">${esc(S.deviceId.slice(0, 8))}</dd><dt>Data</dt><dd>${t('savedOnDevice')}</dd><dt>${t('thanksLabel')}</dt><dd>❤️ Pranshu Layek ❤️</dd></dl>
         <div class="btn-row" style="margin-top:14px"><button class="btn soft" id="chkUpd">${icon('refresh')} ${t('checkUpdates')}</button><button class="btn" id="reloadApp">${icon('refresh')} ${t('reloadApp')}</button></div>
         <p class="hint" id="updMsg" style="margin-top:8px">${t('updates')}: the app checks automatically when opened and every 30 minutes, then updates itself and tells you.</p>
         <div class="btn-row" style="margin-top:14px"><button class="btn danger" id="erase">${icon('trash')} ${t('eraseAll')}</button></div>
