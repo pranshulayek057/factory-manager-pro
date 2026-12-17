@@ -9,7 +9,7 @@ import { isSignInReturn, finishGoogleSignIn } from './gcloud.js';
 import { installGlobalFeedback, fx, prefs } from './feedback.js';
 import { Lock, showLockScreen } from './lock.js';
 
-export const APP_VERSION = '2.8.0';
+export const APP_VERSION = '2.8.1';
 import { VIEWS } from './views.js';
 import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';

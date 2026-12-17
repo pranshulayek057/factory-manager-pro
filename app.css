@@ -879,3 +879,7 @@ input.readonly { background: var(--surface-3); font-weight: 800; }
 .g-who { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); margin-bottom: 10px; flex-wrap: wrap; }
 .g-who > div { flex: 1; min-width: 0; } .g-who small { display: block; color: var(--ink-3); font-size: .74rem; } .g-who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bk-list { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 6px; }
+
+/* v2.8.1: dedication line at the bottom of Home */
+.thanks-note { text-align: center; margin: 26px auto 6px; max-width: 560px; padding: 0 12px; font-size: .84rem; line-height: 1.5; color: var(--ink-3); }
+.thanks-note span { margin-right: 4px; }
