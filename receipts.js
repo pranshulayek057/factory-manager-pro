@@ -89,6 +89,10 @@ export function receiptPdf(m) {
 function ascii(s) { return String(s ?? '').replace(/₹/g, 'Rs.').replace(/[–—]/g, '-').replace(/[^\x20-\x7E\xA0-\xFF]/g, '?').replace(/\?{2,}/g, '?'); }
 
 export async function receiptCanvas(m, scale = 2) {
+  window.fmpBusy?.(true);
+  try { return await receiptCanvasInner(m, scale); } finally { window.fmpBusy?.(false); }
+}
+async function receiptCanvasInner(m, scale = 2) {
   const W = 540; const H = 790 + m.paidFor.length * 24 + (m.workDone.length ? 40 : 0);
   const c = document.createElement('canvas'); c.width = W * scale; c.height = H * scale;
   const g = c.getContext('2d'); g.scale(scale, scale);
@@ -245,6 +249,10 @@ export function saleBillPdf(m) {
 }
 
 export async function saleBillCanvas(m, scale = 2) {
+  window.fmpBusy?.(true);
+  try { return await saleBillCanvasInner(m, scale); } finally { window.fmpBusy?.(false); }
+}
+async function saleBillCanvasInner(m, scale = 2) {
   const W = 540; const rowH = 30;
   const H = 470 + m.items.length * rowH + (m.discount ? 52 : 0) + (m.payments.length ? 22 + Math.min(6, m.payments.length) * 18 : 0) + (m.notes ? 34 : 0) + (m.otherDues.length ? 64 + Math.min(8, m.otherDues.length) * 20 : 0);
   const c = document.createElement('canvas'); c.width = W * scale; c.height = H * scale;
@@ -385,6 +393,10 @@ export function statementPdf(m) {
 }
 
 export async function statementCanvas(m, scale = 2) {
+  window.fmpBusy?.(true);
+  try { return await statementCanvasInner(m, scale); } finally { window.fmpBusy?.(false); }
+}
+async function statementCanvasInner(m, scale = 2) {
   const W = 640; const maxRows = 30; const shownRows = m.rows.slice(-maxRows); const dueShown = m.dueItems.slice(0, 15);
   const c0 = document.createElement('canvas').getContext('2d');
   const font = (w, s) => `${w} ${s}px system-ui, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", "Nirmala UI", sans-serif`;

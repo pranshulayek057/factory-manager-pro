@@ -13,14 +13,14 @@ import { startGoogleSignIn, signedInAs, googleSignOut, cloudConfigured, GoogleCl
 export function render(v, ctx) {
   const { S, theme } = ctx; const s = S.settings;
   const b = ctx.backupInfo();
-  const accents = Object.entries(theme.ACCENTS);
+  const F = theme.fest(), fp = theme.festPick();
+  const lookNow = `${theme.mode() === 'auto' ? '🌗 ' + t('system') : theme.mode() === 'dark' ? '🌙 ' + t('dark') : '☀️ ' + t('light')} · ${t(theme.accent())} · ${F ? `${theme.FEST_ICON[F]} ${t('f_' + F)}${fp === 'auto' ? ` (${t('system')})` : ''}` : `${t('festivalLook')}: ${fp === 'off' ? t('off') : t('system')}`}`;
   v.innerHTML = `<div class="grid two">
     <div class="stack">
       <section class="card"><div class="card-head"><h2>${icon('palette').replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}${t('appearance')}</h2></div>
-        <div class="field"><label>${t('theme')}</label><div class="mode-seg" role="radiogroup">
-          ${[['light', 'sun'], ['dark', 'moon'], ['system', 'monitor']].map(([m, ic]) => `<button type="button" role="radio" aria-checked="${theme.mode() === m}" class="${theme.mode() === m ? 'on' : ''}" data-mode="${m}">${icon(ic)} ${t(m)}</button>`).join('')}</div></div>
-        <div class="field" style="margin-top:16px"><label>${t('colorTheme')}</label><div class="swatches">
-          ${accents.map(([k, c]) => `<button type="button" class="swatch ${theme.accent() === k ? 'on' : ''}" data-accent="${k}" aria-pressed="${theme.accent() === k}"><i style="background:linear-gradient(135deg, ${c}, ${theme.ACCENT2[k]})"></i>${t(k)}</button>`).join('')}</div></div>
+        <div class="field"><label>${t('lookFeel')}</label>
+          <p class="muted" id="lookNow" style="margin:0 0 10px">${esc(lookNow)}</p>
+          <button type="button" class="btn" id="openLook">${icon('palette')} ${t('openLook')}</button></div>
         <div class="field" style="margin-top:16px"><label>${t('language')}</label><div class="mode-seg">
           <button type="button" class="${getLang() === 'en' ? 'on' : ''}" data-lang="en">English</button><button type="button" class="${getLang() === 'hi' ? 'on' : ''}" data-lang="hi">हिन्दी</button></div></div>
         <div class="field" style="margin-top:16px"><label>${t('feedback')}</label>
@@ -76,8 +76,7 @@ export function render(v, ctx) {
       </section>
     </div></div>`;
 
-  v.querySelectorAll('[data-mode]').forEach((x) => { x.onclick = () => theme.set({ mode: x.dataset.mode }); });
-  v.querySelectorAll('[data-accent]').forEach((x) => { x.onclick = () => theme.set({ accent: x.dataset.accent }); });
+  v.querySelector('#openLook').onclick = () => ctx.openLook();
   v.querySelectorAll('[data-lang]').forEach((x) => { x.onclick = () => { setLang(x.dataset.lang); ctx.refreshShell(); }; });
 
   const ib = v.querySelector('#installBox');
@@ -88,7 +87,8 @@ export function render(v, ctx) {
   ib.querySelector('[data-install-here]')?.addEventListener('click', async () => { await ctx.doInstall(); ctx.rerender(); });
 
   v.querySelector('#exp').onclick = async () => {
-    let data = await exportBackup(S.repo.store, S.ns, { includePhotos: v.querySelector('#incPh').checked });
+    window.fmpBusy?.(true);
+    let data; try { data = await exportBackup(S.repo.store, S.ns, { includePhotos: v.querySelector('#incPh').checked }); } finally { window.fmpBusy?.(false); }
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
     const protect = v.querySelector('#encBk').checked;
     if (protect) {
@@ -116,7 +116,8 @@ export function render(v, ctx) {
         if (!obj) return;
       }
       if (!(await confirmBox(t('importJson'), `Merge the backup from ${obj.exportedAt ? new Date(obj.exportedAt).toLocaleString() : 'this file'} into this device? Newer entries win; nothing is deleted.`, 'Merge'))) return;
-      const r = await restoreBackup(S.repo.store, S.ns, obj);
+      window.fmpBusy?.(true);
+      let r; try { r = await restoreBackup(S.repo.store, S.ns, obj); } finally { window.fmpBusy?.(false); }
       toast(`Restored ${r.written} record(s), ${r.photos} photo(s); ${r.skipped} already up to date`, 'good');
     } catch (err) { toast(err instanceof SyntaxError ? 'This file is not a valid backup (JSON) file' : err.message, 'bad'); } finally { e.target.value = ''; }
   };

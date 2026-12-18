@@ -10,9 +10,9 @@
   --font: "Inter", "Noto Deva", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-head: "Jakarta", "Inter", "Noto Deva", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
-  /* accent (overridden per theme) */
-  --a-50: #eef2ff; --a-100: #e0e7ff; --a-200: #c7d2fe; --a-400: #818cf8; --a-500: #6366f1; --a-600: #4f46e5; --a-700: #4338ca; --a-900: #1e1b4b;
-  --a-grad: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); --a2: #a855f7;
+  /* colour theme tokens (Classic). Overridden by html[data-accent] and html[data-fest] below. */
+  --pri: #4f46e5; --pri2: #4338ca; --pri-edge: #312e81; --pri-tx: var(--pri); --acc2: #7c3aed;
+  --g1: #4f46e5; --g2: #c026d3; --g3: #f43f5e; --g4: #f59e0b; --bl1: #a78bfa; --bl2: #fb7185; --bl3: #fbbf24; --q: #7c3aed; --herotop: #fff7fb;
   /* neutrals — light */
   --bg: #f4f6fb; --bg-2: #eef1f7; --surface: #ffffff; --surface-2: #f7f8fc; --surface-3: #eef1f7;
   --ink: #0f172a; --ink-2: #475569; --ink-3: #64748b; --ink-4: #94a3b8;
@@ -28,16 +28,35 @@
   --ease: cubic-bezier(.2, .8, .2, 1); --dur: .22s;
   color-scheme: light;
 }
-[data-accent="emerald"] { --a-50: #ecfdf5; --a-100: #d1fae5; --a-200: #a7f3d0; --a-400: #34d399; --a-500: #10b981; --a-600: #059669; --a-700: #047857; --a-900: #064e3b; --a-grad: linear-gradient(135deg, #059669 0%, #0d9488 100%); --a2: #06b6d4; }
-[data-accent="saffron"] { --a-50: #fff7ed; --a-100: #ffedd5; --a-200: #fed7aa; --a-400: #fb923c; --a-500: #f97316; --a-600: #ea580c; --a-700: #c2410c; --a-900: #431407; --a-grad: linear-gradient(135deg, #ea580c 0%, #e11d48 100%); --a2: #f59e0b; }
-[data-accent="rose"]    { --a-50: #fff1f2; --a-100: #ffe4e6; --a-200: #fecdd3; --a-400: #fb7185; --a-500: #f43f5e; --a-600: #e11d48; --a-700: #be123c; --a-900: #4c0519; --a-grad: linear-gradient(135deg, #e11d48 0%, #c026d3 100%); --a2: #f472b6; }
-[data-accent="ocean"]   { --a-50: #ecfeff; --a-100: #cffafe; --a-200: #a5f3fc; --a-400: #22d3ee; --a-500: #06b6d4; --a-600: #0891b2; --a-700: #0e7490; --a-900: #083344; --a-grad: linear-gradient(135deg, #0284c7 0%, #0891b2 100%); --a2: #22d3ee; }
-
-[data-accent="sunset"]  { --a-50: #fff4ed; --a-100: #ffe6d5; --a-200: #fdc9a9; --a-400: #fb8a5c; --a-500: #f9653a; --a-600: #ea4c2d; --a-700: #c23a1f; --a-900: #3b0d06; --a-grad: linear-gradient(135deg, #f97316 0%, #ec4899 100%); --a2: #ec4899; }
-[data-accent="aurora"]  { --a-50: #edfdf8; --a-100: #d2f8ec; --a-200: #a6eed9; --a-400: #3fd1b0; --a-500: #14b8a6; --a-600: #0d9488; --a-700: #0f766e; --a-900: #042f2e; --a-grad: linear-gradient(135deg, #14b8a6 0%, #8b5cf6 100%); --a2: #8b5cf6; }
-[data-accent="grape"]   { --a-50: #f7f0ff; --a-100: #eee0ff; --a-200: #dcc2ff; --a-400: #b07cfb; --a-500: #9855f2; --a-600: #8338e0; --a-700: #6c28bd; --a-900: #2a0c4f; --a-grad: linear-gradient(135deg, #8b5cf6 0%, #d946ef 100%); --a2: #d946ef; }
-[data-accent="forest"]  { --a-50: #f1fbe9; --a-100: #e0f5cf; --a-200: #c2eaa1; --a-400: #7fcf4f; --a-500: #5cb82f; --a-600: #46991f; --a-700: #377818; --a-900: #142d08; --a-grad: linear-gradient(135deg, #16a34a 0%, #84cc16 100%); --a2: #84cc16; }
-[data-accent="midnight"]{ --a-50: #eef4ff; --a-100: #dbe7ff; --a-200: #bcd1fe; --a-400: #6f9cf8; --a-500: #3b82f6; --a-600: #2563eb; --a-700: #1d4ed8; --a-900: #0b1a45; --a-grad: linear-gradient(135deg, #2563eb 0%, #06b6d4 100%); --a2: #06b6d4; }
+/* ---- colour themes (Classic = no attribute) ---- */
+[data-accent="sunset"] { --pri: #c2410c; --pri2: #9a3412; --pri-edge: #7c2d12; --pri-tx: #c2410c; --acc2: #e11d48; --g1: #ea580c; --g2: #e11d48; --g3: #db2777; --g4: #f59e0b; --bl1: #fdba74; --bl2: #f9a8d4; --bl3: #fde047; --q: #c2410c; --herotop: #fff6ef; }
+[data-accent="ocean"]  { --pri: #0369a1; --pri2: #075985; --pri-edge: #0c4a6e; --pri-tx: #0369a1; --acc2: #0d9488; --g1: #0369a1; --g2: #0891b2; --g3: #0d9488; --g4: #6366f1; --bl1: #7dd3fc; --bl2: #5eead4; --bl3: #a5b4fc; --q: #0e7490; --herotop: #f0f9ff; }
+[data-accent="forest"] { --pri: #15803d; --pri2: #166534; --pri-edge: #14532d; --pri-tx: #15803d; --acc2: #0f766e; --g1: #15803d; --g2: #0d9488; --g3: #65a30d; --g4: #ca8a04; --bl1: #86efac; --bl2: #5eead4; --bl3: #fde68a; --q: #15803d; --herotop: #f0fdf4; }
+[data-accent="royal"]  { --pri: #7e22ce; --pri2: #6b21a8; --pri-edge: #581c87; --pri-tx: #7e22ce; --acc2: #b45309; --g1: #7e22ce; --g2: #c026d3; --g3: #d97706; --g4: #7e22ce; --bl1: #d8b4fe; --bl2: #fcd34d; --bl3: #f0abfc; --q: #7e22ce; --herotop: #faf5ff; }
+[data-accent="rose"]   { --pri: #be123c; --pri2: #9f1239; --pri-edge: #881337; --pri-tx: #be123c; --acc2: #db2777; --g1: #e11d48; --g2: #db2777; --g3: #f43f5e; --g4: #fb923c; --bl1: #fda4af; --bl2: #f9a8d4; --bl3: #fed7aa; --q: #be123c; --herotop: #fff1f2; }
+[data-accent="mint"]   { --pri: #0f766e; --pri2: #115e59; --pri-edge: #134e4a; --pri-tx: #0f766e; --acc2: #059669; --g1: #0d9488; --g2: #10b981; --g3: #0891b2; --g4: #65a30d; --bl1: #5eead4; --bl2: #6ee7b7; --bl3: #a5f3fc; --q: #0f766e; --herotop: #f0fdfa; }
+[data-accent="gold"]   { --pri: #a16207; --pri2: #854d0e; --pri-edge: #713f12; --pri-tx: #92400e; --acc2: #b45309; --g1: #b45309; --g2: #d97706; --g3: #ca8a04; --g4: #9a3412; --bl1: #fde68a; --bl2: #fdba74; --bl3: #fef08a; --q: #92400e; --herotop: #fffbeb; }
+/* ---- festival palettes: override the colour theme while a festival look is on ---- */
+[data-fest="newyear"]   { --pri: #4338ca; --pri2: #3730a3; --pri-edge: #312e81; --pri-tx: #4338ca; --acc2: #d97706; --g1: #4338ca; --g2: #db2777; --g3: #f59e0b; --g4: #0891b2; --bl1: #a5b4fc; --bl2: #f9a8d4; --bl3: #fde68a; --q: #4338ca; --herotop: #f5f3ff; }
+[data-fest="sankranti"] { --pri: #0369a1; --pri2: #075985; --pri-edge: #0c4a6e; --pri-tx: #0369a1; --acc2: #ea580c; --g1: #0284c7; --g2: #f97316; --g3: #eab308; --g4: #db2777; --bl1: #7dd3fc; --bl2: #fdba74; --bl3: #fde047; --q: #c2410c; --herotop: #f0f9ff; }
+[data-fest="tiranga"]   { --pri: #1e3a8a; --pri2: #1e40af; --pri-edge: #172554; --pri-tx: #1e3a8a; --acc2: #15803d; --g1: #ea7a12; --g2: #1e3a8a; --g3: #138808; --g4: #ea7a12; --bl1: #fdba74; --bl2: #e0e7ff; --bl3: #86efac; --q: #1e3a8a; --herotop: #fffaf3; }
+[data-fest="holi"]      { --pri: #be185d; --pri2: #9d174d; --pri-edge: #831843; --pri-tx: #be185d; --acc2: #7c3aed; --g1: #db2777; --g2: #7c3aed; --g3: #0891b2; --g4: #16a34a; --bl1: #f9a8d4; --bl2: #fde047; --bl3: #6ee7b7; --q: #9333ea; --herotop: #fdf4ff; }
+[data-fest="rakhi"]     { --pri: #be185d; --pri2: #9d174d; --pri-edge: #831843; --pri-tx: #be185d; --acc2: #d97706; --g1: #db2777; --g2: #f59e0b; --g3: #e11d48; --g4: #a855f7; --bl1: #f9a8d4; --bl2: #fde68a; --bl3: #fbcfe8; --q: #be185d; --herotop: #fdf2f8; }
+[data-fest="ganesh"]    { --pri: #c2410c; --pri2: #9a3412; --pri-edge: #7c2d12; --pri-tx: #c2410c; --acc2: #15803d; --g1: #ea580c; --g2: #f59e0b; --g3: #dc2626; --g4: #16a34a; --bl1: #fdba74; --bl2: #fde047; --bl3: #86efac; --q: #c2410c; --herotop: #fff7ed; }
+[data-fest="durga"]     { --pri: #b91c1c; --pri2: #991b1b; --pri-edge: #7f1d1d; --pri-tx: #b91c1c; --acc2: #ca8a04; --g1: #dc2626; --g2: #ca8a04; --g3: #b91c1c; --g4: #f59e0b; --bl1: #fca5a5; --bl2: #fde68a; --bl3: #fecaca; --q: #991b1b; --herotop: #fff5f5; }
+[data-fest="diwali"]    { --pri: #9f1239; --pri2: #881337; --pri-edge: #4c0519; --pri-tx: #9f1239; --acc2: #d97706; --g1: #b45309; --g2: #e11d48; --g3: #f59e0b; --g4: #9f1239; --bl1: #fcd34d; --bl2: #fb7185; --bl3: #fdba74; --q: #b45309; --herotop: #fff8eb; }
+[data-fest="christmas"] { --pri: #b91c1c; --pri2: #991b1b; --pri-edge: #7f1d1d; --pri-tx: #b91c1c; --acc2: #15803d; --g1: #dc2626; --g2: #ea580c; --g3: #f59e0b; --g4: #16a34a; --bl1: #fca5a5; --bl2: #86efac; --bl3: #fde68a; --q: #15803d; --herotop: #fff5f5; }
+[data-fest="monsoon"]   { --pri: #0e7490; --pri2: #155e75; --pri-edge: #164e63; --pri-tx: #0e7490; --acc2: #4f46e5; --g1: #0e7490; --g2: #2563eb; --g3: #0891b2; --g4: #16a34a; --bl1: #67e8f9; --bl2: #93c5fd; --bl3: #86efac; --q: #0e7490; --herotop: #ecfeff; }
+[data-fest="sale"]      { --pri: #db2777; --pri2: #be185d; --pri-edge: #9d174d; --pri-tx: #be185d; --acc2: #2563eb; --g1: #f59e0b; --g2: #db2777; --g3: #2563eb; --g4: #16a34a; --bl1: #fde047; --bl2: #f9a8d4; --bl3: #93c5fd; --q: #be185d; --herotop: #fffbeb; }
+/* ---- every older rule keeps using the --a-* scale; it is now worked out from the tokens above ---- */
+:root, [data-accent], [data-fest] {
+  --a-600: var(--pri); --a-700: var(--pri2); --a-900: color-mix(in srgb, var(--pri-edge) 70%, #000);
+  --a-500: color-mix(in srgb, var(--pri) 84%, #fff); --a-400: color-mix(in srgb, var(--pri) 60%, #fff); --a-200: color-mix(in srgb, var(--pri) 28%, #fff);
+  --a-100: color-mix(in srgb, var(--pri) 14%, #fff); --a-50: color-mix(in srgb, var(--pri) 7%, #fff);
+  --a2: var(--acc2);
+  --a-grad: linear-gradient(135deg, var(--pri) 0%, color-mix(in oklch, var(--pri) 80%, var(--acc2)) 60%, var(--pri2) 100%);
+  --tint: color-mix(in srgb, var(--pri) 11%, var(--surface)); --tint2: color-mix(in srgb, var(--pri) 5%, var(--surface)); --tint3: color-mix(in srgb, var(--pri) 24%, var(--surface));
+}
 
 [data-theme="dark"] {
   --bg: #0b1020; --bg-2: #0f1529; --surface: #121a2e; --surface-2: #172036; --surface-3: #1d2740;
@@ -45,6 +64,7 @@
   --line: #222c46; --line-2: #2c3854;
   --good: #34d399; --good-soft: rgba(52, 211, 153, .14); --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, .14); --bad: #f87171; --bad-soft: rgba(248, 113, 113, .14); --info: #38bdf8; --info-soft: rgba(56, 189, 248, .14);
   --a-50: color-mix(in srgb, var(--a-500) 14%, transparent); --a-100: color-mix(in srgb, var(--a-500) 22%, transparent);
+  --pri-tx: color-mix(in srgb, var(--pri) 48%, #fff); --pri-edge: color-mix(in srgb, var(--pri) 55%, #000);
   --side-bg: #080c18; --side-hover: rgba(255,255,255,.05);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3); --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px -8px rgba(0, 0, 0, .5); --shadow-lg: 0 24px 64px -12px rgba(0, 0, 0, .7);
   color-scheme: dark;
@@ -883,3 +903,234 @@ input.readonly { background: var(--surface-3); font-weight: 800; }
 /* v2.8.1: dedication line at the bottom of Home */
 .thanks-note { text-align: center; margin: 26px auto 6px; max-width: 560px; padding: 0 12px; font-size: .84rem; line-height: 1.5; color: var(--ink-3); }
 .thanks-note .h { margin: 0 5px; }
+
+/* ==========================================================================
+   v2.9 Look & feel — colour themes, festival looks and animated scenes
+   Decoration sits BEHIND content (z-index -1 / under the hero text) and only transform + opacity move.
+   ========================================================================== */
+/* soft background blobs and the page top tint follow the theme */
+.mesh i:nth-child(1) { background: var(--bl1); } .mesh i:nth-child(2) { background: var(--bl2); } .mesh i:nth-child(3) { background: var(--bl3); }
+body { background: linear-gradient(180deg, var(--herotop) 0, var(--bg) 420px) no-repeat, var(--bg); }
+[data-theme="dark"] body { background: linear-gradient(180deg, color-mix(in srgb, var(--g1) 20%, #0b1020) 0%, var(--bg) 420px) no-repeat, var(--bg); }
+/* page title in the theme gradient (dark text tones for light mode, bright tones for dark mode) */
+.title-wrap h1 { background: linear-gradient(90deg, color-mix(in srgb, var(--g1) 82%, #000), color-mix(in srgb, var(--g2) 82%, #000) 50%, color-mix(in srgb, var(--g1) 82%, #000)); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: fxTitle 12s linear infinite; }
+[data-theme="dark"] .title-wrap h1 { background-image: linear-gradient(90deg, color-mix(in srgb, var(--g1) 55%, #fff), color-mix(in srgb, var(--g2) 55%, #fff) 50%, color-mix(in srgb, var(--g1) 55%, #fff)); }
+@keyframes fxTitle { to { background-position: 200% 0; } }
+/* cards stay fully solid while a festival look is on */
+:root[data-fest] .card, :root[data-fest] .kpi, :root[data-fest] .quick a, :root[data-fest] .att-row, :root[data-fest] .table-wrap, :root[data-fest] .quote-card { background: var(--surface); }
+:root[data-fest] .banner { background: linear-gradient(var(--info-soft), var(--info-soft)), var(--surface); }
+:root[data-fest] .banner.warn { background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--surface); }
+:root[data-fest] .banner.bad { background: linear-gradient(var(--bad-soft), var(--bad-soft)), var(--surface); }
+:root[data-fest] .banner.good { background: linear-gradient(var(--good-soft), var(--good-soft)), var(--surface); }
+:root[data-fest] .topbar { background: color-mix(in srgb, var(--bg) 74%, transparent); }
+/* at the very top nothing scrolls under the header, so let the festival garland/toran/lights show through it */
+:root[data-fest] .topbar:not(.scrolled) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* ---------- header button + Look & feel panel ---------- */
+.look-btn .emo { font-size: 1.18rem; line-height: 1; display: block; }
+.modal.look { width: min(580px, 100%); }
+@media (max-width: 900px) { .modal.look { max-height: 85vh; max-height: 85dvh; } .modal.look .modal-body { padding-bottom: calc(20px + env(safe-area-inset-bottom)); } }
+.look h3 { font-size: .95rem; margin: 0 0 10px; color: var(--ink-2); }
+.look section + section { margin-top: 20px; }
+.look-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.look-sw { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.look-fest { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.look-opt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 9px 6px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font: 600 .86rem/1.2 var(--font); cursor: pointer; text-align: center; transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform .12s ease; }
+.look-opt:hover { border-color: var(--line-2); }
+.look-opt:active { transform: scale(.97); }
+.look-opt[aria-pressed="true"] { border-color: var(--pri); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pri) 24%, transparent); color: var(--ink); }
+.look-seg .look-opt, .look-fest .look-opt { flex-direction: row; }
+.look-opt .sw { width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(255,255,255,.55), 0 2px 6px rgba(0,0,0,.18); }
+.look-note { margin: 10px 0 0; font-size: .82rem; line-height: 1.5; color: var(--ink-3); }
+@media (max-width: 380px) { .look-sw { gap: 6px; } .look-opt { font-size: .78rem; padding: 8px 4px; } .look-fest .look-opt { font-size: .76rem; } }
+
+/* ---------- festival message ---------- */
+.fest-bar { display: flex; justify-content: center; padding: 0 16px 6px; }
+.fest-bar[hidden] { display: none; }
+.fest-bar span, .fest-pill { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; padding: 5px 14px; border-radius: 99px; font-weight: 650; font-size: .82rem; line-height: 1.35; text-align: center; }
+.fest-bar span { background: var(--tint); color: var(--pri-tx); border: 1px solid var(--tint3); }
+.fest-pill { margin: 0 0 10px; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.32); color: #fff; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+
+/* ---------- glowing accent bar under the main action card ---------- */
+.glow-bar { display: block; height: 12px; width: calc(100% - 48px); max-width: 340px; margin: -2px auto 20px; border-radius: 99px;
+  background: linear-gradient(90deg, var(--g1), var(--g2), var(--g3), var(--g4), var(--g1)); background-size: 300% 100%;
+  box-shadow: inset 0 3px 0 rgba(0,0,0,.22), 0 0 0 3px var(--bg), 0 0 14px 1px color-mix(in srgb, var(--g2) 55%, transparent);
+  animation: fxBarFlow 6s linear infinite, fxBarGlow 2.2s ease-in-out infinite alternate; transition: box-shadow .3s ease; }
+:root:not([data-accent]):not([data-fest]) .glow-bar { animation: fxBarFlow 6s linear infinite, fxBarHue 12s linear infinite; }
+.hero:hover + .glow-bar, .glow-bar:hover, .hero.drag + .glow-bar { box-shadow: inset 0 3px 0 rgba(0,0,0,.22), 0 0 0 3px var(--bg), 0 0 26px 5px color-mix(in srgb, var(--g2) 60%, transparent); }
+@keyframes fxBarFlow { to { background-position: 300% 0; } }
+@keyframes fxBarGlow { from { filter: brightness(.92) saturate(1); } to { filter: brightness(1.18) saturate(1.25); } }
+@keyframes fxBarHue { 0% { filter: hue-rotate(0deg) brightness(.92) saturate(1); } 9% { filter: hue-rotate(33deg) brightness(1.18) saturate(1.25); } 18% { filter: hue-rotate(65deg) brightness(.92) saturate(1); } 27% { filter: hue-rotate(98deg) brightness(1.18) saturate(1.25); } 36% { filter: hue-rotate(131deg) brightness(.92) saturate(1); } 45% { filter: hue-rotate(164deg) brightness(1.18) saturate(1.25); } 55% { filter: hue-rotate(196deg) brightness(.92) saturate(1); } 64% { filter: hue-rotate(229deg) brightness(1.18) saturate(1.25); } 73% { filter: hue-rotate(262deg) brightness(.92) saturate(1); } 82% { filter: hue-rotate(295deg) brightness(1.18) saturate(1.25); } 91% { filter: hue-rotate(327deg) brightness(.92) saturate(1); } 100% { filter: hue-rotate(360deg) brightness(1.18) saturate(1.25); } }
+
+/* ---------- festival layers ---------- */
+.fest-fx { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; display: none; --k: 1; --fxb: 0px; --top0: 0px; --fxo: .55; }
+.fest-fx.page { --top0: var(--header); }
+@media (max-width: 900px) { .fest-fx.page { --top0: 60px; } }
+:root[data-fest] .fest-fx { display: block; }
+[data-theme="dark"] .fest-fx { --fxo: .62; }
+@media (min-width: 901px) { .fest-fx.page { left: var(--sidebar); } html:has(.app.collapsed) .fest-fx.page { left: 84px; } }
+@media (max-width: 900px) { .fest-fx.page { --fxb: calc(var(--bottomnav) + env(safe-area-inset-bottom)); } }
+@media (max-width: 760px) { .fest-fx { --k: .7; } }
+.fest-fx.hero-fx { position: absolute; inset: 0; z-index: 0; border-radius: inherit; --fxo: .55; }
+@media (max-width: 760px) { .fest-fx.hero-fx { --fxo: .26; } }
+.hero > :not(.fest-fx):not(.orb) { position: relative; z-index: 1; }
+.fx { position: absolute; display: block; pointer-events: none; opacity: var(--fxo); }
+.fx i, .fx b { display: block; font-style: normal; }
+.fx svg { display: block; overflow: visible; }
+/* static base art (still shows when motion is off) */
+:root[data-fest] .fest-fx.page { background: radial-gradient(70vw 40vh at 0% 100%, color-mix(in srgb, var(--bl1) 19%, transparent), transparent 70%), radial-gradient(60vw 36vh at 100% 0%, color-mix(in srgb, var(--bl2) 17%, transparent), transparent 70%); }
+.fest-fx.page::after { content: ""; position: absolute; left: 0; right: 0; bottom: var(--fxb); height: 0; opacity: var(--fxo); }
+:root[data-fest="diwali"] .fest-fx.page::after { height: 90px; background: linear-gradient(0deg, rgba(245,158,11,.28), transparent); }
+:root[data-fest="durga"] .fest-fx.page::after { height: 14px; background: linear-gradient(180deg, #b91c1c 0 50%, #ca8a04 50% 68%, #b91c1c 68% 100%); }
+:root[data-fest="tiranga"] .fest-fx.page { background: linear-gradient(180deg, rgba(255,153,51,.12), transparent 22%), linear-gradient(0deg, rgba(19,136,8,.11), transparent 22%); }
+:root[data-fest="christmas"] .fest-fx.page::after { height: 46px; background: radial-gradient(60px 26px at 10% 100%, rgba(255,255,255,.9), transparent 70%), radial-gradient(90px 30px at 40% 100%, rgba(255,255,255,.9), transparent 70%), radial-gradient(80px 26px at 75% 100%, rgba(255,255,255,.9), transparent 70%); }
+:root[data-fest="ganesh"] .fest-fx.page::before { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: 3px; background: #15803d; border-radius: 3px; opacity: var(--fxo); }
+:root[data-fest="monsoon"] .fest-fx.page { background: linear-gradient(180deg, rgba(100,116,139,.09), transparent 30%); }
+:root[data-fest="sale"] .fest-fx.page { background: radial-gradient(60vw 30vh at 0% 100%, rgba(245,158,11,.11), transparent 70%), radial-gradient(60vw 30vh at 100% 0%, rgba(219,39,119,.1), transparent 70%); }
+
+/* --- reusable pieces --- */
+.dotp { width: var(--s); height: var(--s); border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); }
+.petal { width: 10px; height: 14px; border-radius: 70% 0 70% 0; background: var(--c); box-shadow: 0 0 0 .6px rgba(15,23,42,.18); }
+.strip { width: 5px; height: 12px; border-radius: 1px; background: var(--c); }
+.flake { color: #60a5fa; width: var(--s); height: var(--s); } .flake svg { width: 100%; height: 100%; }
+[data-theme="dark"] .flake { color: #e0f2fe; }
+.shiuli svg { width: 20px; height: 20px; }
+.tagp { padding: 2px 6px; border-radius: 7px 3px 3px 7px; background: var(--c); color: var(--tc, #fff); font: 800 11px/1.25 var(--font); box-shadow: 0 2px 6px rgba(0,0,0,.18); }
+
+/* falling (confetti, petals, flakes, flowers) */
+.fx-fall { top: -40px; width: var(--s); height: var(--s); animation: fxFall var(--d) linear var(--delay) infinite; }
+.fx-fall .sway, .fx-rise .sway { width: 100%; height: 100%; animation: fxSway var(--sd) ease-in-out var(--delay) infinite alternate; }
+@keyframes fxFall { from { transform: translateY(0); } to { transform: translateY(var(--fall)); } }
+@keyframes fxSway { from { transform: translateX(calc(var(--sw, 10px) * -1)) rotate(0deg); } to { transform: translateX(var(--sw, 10px)) rotate(var(--spin, 0deg)); } }
+/* rising (sparkles, hearts, tags, gulal) */
+.fx-rise { width: var(--s); height: var(--s); opacity: 0; animation: fxRise var(--d) ease-out var(--delay) infinite; }
+.fx-rise .sway { --sw: 9px; --spin: 0deg; }
+@keyframes fxRise { 0% { transform: translateY(0) scale(.6); opacity: calc(var(--fxo) * 0); } 15% { opacity: calc(var(--fxo) * 1); } 75% { opacity: calc(var(--fxo) * .75); } 100% { transform: translateY(calc(var(--rise) * -1)) scale(1); opacity: calc(var(--fxo) * 0); } }
+/* twinkle */
+.fx-tw { width: var(--s); height: var(--s); background: var(--c); clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); animation: fxTw var(--d) ease-in-out var(--delay) infinite alternate; }
+@keyframes fxTw { from { opacity: calc(var(--fxo) * .15); transform: scale(.6) rotate(0deg); } to { opacity: calc(var(--fxo) * 1); transform: scale(1.2) rotate(45deg); } }
+
+/* fireworks: rocket + burst ring + crackle (each burst = one element with box-shadow sparks) */
+.fx-fw { width: 0; height: 0; }
+.fx-fw .rk { position: absolute; left: -1px; top: 0; width: 2px; height: 46px; border-radius: 2px; background: linear-gradient(180deg, #fff7d6, var(--c) 30%, transparent); opacity: 0; animation: fxRocket var(--d) linear var(--delay) infinite; }
+.fx-fw .bs { position: absolute; left: -1.5px; top: -1.5px; width: 3px; height: 3px; border-radius: 50%; background: var(--c); opacity: 0; animation: fxBurst var(--d) linear var(--delay) infinite; }
+.fx-fw .ck { position: absolute; left: -1px; top: 10px; width: 2px; height: 2px; border-radius: 50%; opacity: 0; animation: fxCrackle var(--d) linear var(--delay) infinite; }
+@keyframes fxRocket { 0% { transform: translateY(var(--rise)); opacity: 0; animation-timing-function: cubic-bezier(.15, .7, .3, 1); } 2% { opacity: 1; } 20% { transform: translateY(0); opacity: .95; } 22%, 100% { transform: translateY(0); opacity: 0; } }
+@keyframes fxBurst { 0%, 20% { transform: scale(0); opacity: 0; } 21% { transform: scale(.12); opacity: 1; animation-timing-function: cubic-bezier(.1, .8, .3, 1); } 34% { transform: scale(.92) translateY(2px); opacity: 1; } 46% { transform: scale(1.02) translateY(10px); opacity: .5; } 52%, 100% { transform: scale(1.05) translateY(16px); opacity: 0; } }
+@keyframes fxCrackle { 0%, 40% { opacity: 0; } 42% { opacity: .9; } 44% { opacity: .2; } 46% { opacity: 1; } 48% { opacity: .1; } 50% { opacity: .8; } 54%, 100% { opacity: 0; } }
+
+/* Diwali: diya row */
+.fx-diya { bottom: calc(var(--fxb) + 4px); width: 44px; height: 46px; margin-left: -22px; transform: scale(var(--k)); transform-origin: 50% 100%; }
+.fx-diya .bd { position: absolute; left: 0; bottom: 0; }
+.fx-diya .fl { position: absolute; left: 15px; bottom: 15px; width: 14px; height: 22px; transform-origin: 50% 100%; animation: fxFlick var(--fd) ease-in-out var(--fdl) infinite alternate; }
+.fx-diya .halo { position: absolute; left: -10px; bottom: 4px; width: 64px; height: 54px; border-radius: 50%; background: radial-gradient(closest-side, rgba(251,191,36,.62), rgba(251,146,60,.2) 60%, transparent); animation: fxBreathe var(--hd) ease-in-out var(--hdl) infinite alternate; }
+@keyframes fxFlick { 0% { transform: scaleY(.85) skewX(-3deg); opacity: .8; } 50% { transform: scaleY(1.04) skewX(1deg); opacity: 1; } 100% { transform: scaleY(1.12) skewX(3deg); opacity: .92; } }
+@keyframes fxBreathe { from { opacity: .55; transform: scale(.9); } to { opacity: 1; transform: scale(1.12); } }
+
+/* Holi: powder bloom + gulal specks + pichkari arc */
+.fx-bloom { width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); }
+.fx-bloom .cloud { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 72%, transparent), color-mix(in srgb, var(--c) 30%, transparent) 55%, transparent); opacity: 0; animation: fxBloom var(--d) ease-out var(--delay) infinite; }
+.fx-bloom .specks { position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; border-radius: 50%; opacity: 0; animation: fxSpecks var(--d) ease-out var(--delay) infinite; }
+@keyframes fxBloom { 0% { transform: scale(.2); opacity: 0; } 25% { opacity: .55; } 62% { transform: scale(1.3); opacity: .25; } 72%, 100% { transform: scale(1.3); opacity: 0; } }
+@keyframes fxSpecks { 0%, 8% { transform: scale(.2); opacity: 0; } 15% { opacity: .9; } 55%, 100% { transform: scale(1.4); opacity: 0; } }
+.fx-arc { bottom: var(--fxb); width: 220px; height: 160px; transform: scale(var(--k)); }
+.fx-arc.l { left: 0; transform-origin: 0 100%; } .fx-arc.r { right: 0; transform: scale(calc(var(--k) * -1), var(--k)); transform-origin: 100% 100%; }
+.fx-arc .jet { stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0; animation: fxJet var(--d) ease-out var(--delay) infinite; }
+@keyframes fxJet { 0% { stroke-dashoffset: 100; opacity: 0; } 3% { opacity: .9; } 18% { stroke-dashoffset: 0; opacity: .9; } 30%, 100% { stroke-dashoffset: -100; opacity: 0; } }
+
+/* Christmas: snow sheets, garland */
+.fx-snow { left: 0; right: 0; top: -280px; height: calc(100% + 280px); --sn: rgba(100, 116, 139, .55);
+  background-image: radial-gradient(circle, var(--sn) 0 1.7px, transparent 2.3px), radial-gradient(circle, var(--sn) 0 1.1px, transparent 1.7px);
+  background-size: 140px 140px, 70px 70px; background-position: 0 0, 40px 25px; animation: fxSnow var(--d) linear var(--delay) infinite; }
+.fx-snow.s2 { background-size: 280px 280px, 140px 140px; background-position: 70px 30px, 10px 90px; opacity: calc(var(--fxo) * .7); }
+[data-theme="dark"] .fx-snow { --sn: rgba(255, 255, 255, .75); }
+@keyframes fxSnow { to { transform: translateY(280px); } }
+.fx-wire { left: 0; right: 0; top: 0; height: 40px; } .fx-wire svg { width: 100%; height: 40px; }
+.fx-bulbs { left: 0; top: 0; width: 1px; height: 1px; border-radius: 50%; animation: fxChase var(--d) linear var(--delay) infinite; }
+@keyframes fxChase { 0%, 100% { opacity: calc(var(--fxo) * .3); } 12%, 30% { opacity: calc(var(--fxo) * 1); } 45% { opacity: calc(var(--fxo) * .3); } }
+
+/* Sankranti: kites */
+.fx-kite { width: 40px; height: 44px; transform: scale(var(--s)); animation: fxKiteX var(--d) ease-in-out var(--delay) infinite alternate; }
+@keyframes fxKiteX { from { transform: translateX(0) scale(var(--s)); } to { transform: translateX(var(--tx)) scale(var(--s)); } }
+.fx-kite .bob { position: relative; width: 40px; height: 44px; animation: fxBob var(--bd) ease-in-out var(--delay) infinite alternate; }
+@keyframes fxBob { from { transform: translateY(-6px) rotate(-8deg); } to { transform: translateY(8px) rotate(8deg); } }
+.fx-kite .kt { position: relative; z-index: 1; }
+.fx-kite .tail { position: absolute; left: 12px; top: 42px; transform-origin: 50% 0; animation: fxTail 1.3s ease-in-out infinite alternate; }
+@keyframes fxTail { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
+.fx-kite .str { position: absolute; top: 21px; opacity: .9; } .fx-kite .str.sr { left: 16px; } .fx-kite .str.sl { left: -232px; }
+.fx-kite.cut { animation: fxKiteCut var(--d) ease-in-out var(--delay) infinite; }
+.fx-kite.cut .str { animation: fxCutStr var(--d) linear var(--delay) infinite; }
+@keyframes fxKiteCut { 0% { transform: translate(0, 40px) rotate(0) scale(var(--s)); opacity: calc(var(--fxo) * 0); } 8% { transform: translate(0, 0) scale(var(--s)); opacity: calc(var(--fxo) * 1); } 55% { transform: translate(34px, -8px) rotate(4deg) scale(var(--s)); opacity: calc(var(--fxo) * 1); } 62% { transform: translate(44px, -4px) rotate(38deg) scale(var(--s)); opacity: calc(var(--fxo) * 1); } 86% { transform: translate(180px, 120px) rotate(75deg) scale(var(--s)); opacity: calc(var(--fxo) * 0); } 100% { transform: translate(0, 40px) scale(var(--s)); opacity: calc(var(--fxo) * 0); } }
+@keyframes fxCutStr { 0%, 57% { opacity: .9; } 61%, 100% { opacity: 0; } }
+
+/* Tiranga: ribbons, chakra */
+.fx-ribbon { top: var(--top0); width: 24px; height: 0; transform: scale(var(--s)); transform-origin: 50% 0; } .fx-ribbon.l { left: 2%; } .fx-ribbon.r { right: 2%; }
+.fx-ribbon .seg { position: absolute; left: 0; top: 0; width: 24px; height: 46px; transform-origin: 50% 0; animation: fxRib var(--d) ease-in-out var(--delay) infinite alternate; }
+.fx-ribbon .seg .seg { top: 44px; animation-delay: calc(var(--delay) - .5s); } .fx-ribbon .seg .seg .seg { animation-delay: calc(var(--delay) - 1s); }
+.fx-ribbon .seg > b { width: 100%; height: 100%; border-radius: 2px; background: linear-gradient(90deg, #ff9933 0 33.3%, #fff 33.3% 66.6%, #138808 66.6%); box-shadow: 0 0 0 1px rgba(15,23,42,.1); }
+@keyframes fxRib { from { transform: rotate(-7deg) skewY(-3deg); } to { transform: rotate(7deg) skewY(3deg); } }
+.fx-chakra { right: 3%; bottom: calc(var(--fxb) + 3%); width: var(--s); height: var(--s); color: #1e3a8a; opacity: calc(var(--fxo) * .4); animation: fxSpin var(--d) linear infinite; }
+[data-theme="dark"] .fx-chakra { color: #93c5fd; }
+.fx-chakra svg, .fx-mandala svg { width: 100%; height: 100%; }
+@keyframes fxSpin { to { transform: rotate(360deg); } }
+
+/* Rakhi: hanging rakhis */
+.fx-rakhi { top: var(--top0); width: 64px; margin-left: -32px; transform: scale(var(--s)); transform-origin: 32px 0; animation: fxPend var(--d) ease-in-out var(--delay) infinite alternate; }
+.fx-rakhi .thr { width: 1.6px; height: var(--len); margin-left: 31px; background: linear-gradient(#dc2626, #f59e0b); }
+.fx-rakhi .rk { margin-top: -2px; }
+@keyframes fxPend { from { transform: scale(var(--s)) rotate(-6deg); } to { transform: scale(var(--s)) rotate(6deg); } }
+
+/* Ganesh: marigold toran, pushp varsha */
+.fx-toran { top: 2px; width: 14px; margin-left: -7px; transform: scale(var(--s)); transform-origin: 50% 0; animation: fxToran var(--d) ease-in-out var(--delay) infinite alternate; }
+.fx-toran .chain { display: flex; flex-direction: column; align-items: center; }
+.fx-toran .chain svg { margin-top: -2px; }
+.fx-toran .leaf { width: 11px; height: 18px; margin: -1px auto 0; background: #15803d; border-radius: 50% 50% 50% 50% / 30% 30% 70% 70%; }
+@keyframes fxToran { from { transform: scale(var(--s)) rotate(-1.5deg); } to { transform: scale(var(--s)) rotate(1.5deg); } }
+.fx-shower { top: 0; width: 3px; height: 3px; }
+.fx-shower i { width: 3px; height: 3px; border-radius: 50%; opacity: 0; animation: fxShower var(--d) ease-in var(--delay) infinite; }
+@keyframes fxShower { 0% { transform: translateY(0) scale(.3); opacity: 0; } 8% { opacity: 1; } 45% { transform: translateY(32vh) scale(1.1); opacity: .9; } 60%, 100% { transform: translateY(40vh) scale(1.15); opacity: 0; } }
+
+/* Durga Puja: dhunuchi smoke, alpana mandalas */
+.fx-smoke { bottom: var(--fxb); width: var(--s); height: var(--s); margin-left: calc(var(--s) / -2); border-radius: 50%; background: radial-gradient(closest-side, rgba(100,116,139,.5), rgba(100,116,139,.16) 60%, transparent); opacity: 0; animation: fxSmoke var(--d) ease-out var(--delay) infinite; }
+[data-theme="dark"] .fx-smoke { background: radial-gradient(closest-side, rgba(203,213,225,.42), rgba(203,213,225,.12) 60%, transparent); }
+@keyframes fxSmoke { 0% { transform: translateY(20px) scale(.5); opacity: calc(var(--fxo) * 0); } 20% { opacity: calc(var(--fxo) * .55); } 100% { transform: translateY(-34vh) scale(1.7); opacity: calc(var(--fxo) * 0); } }
+.fx-mandala { width: var(--s); height: var(--s); opacity: calc(var(--fxo) * .42); animation: fxSpin var(--d) linear infinite; }
+.fx-mandala.tr { right: -2%; top: 10%; } .fx-mandala.bl { left: -2%; bottom: calc(var(--fxb) + 18px); animation-direction: reverse; }
+
+/* Monsoon: rain, ripples, clouds, lightning */
+.fx-rain { left: -40px; right: -40px; top: -240px; height: calc(100% + 240px); opacity: calc(var(--fxo) * .5);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='120'%3E%3Cg stroke='%23475569' stroke-width='1.2' stroke-linecap='round' opacity='.55'%3E%3Cpath d='M14 6l-5 22'/%3E%3Cpath d='M52 46l-5 22'/%3E%3Cpath d='M30 86l-5 22'/%3E%3C/g%3E%3C/svg%3E");
+  animation: fxRain var(--d) linear var(--delay) infinite; }
+.fx-rain.r2 { background-size: 120px 160px; opacity: calc(var(--fxo) * .35); animation-name: fxRain2; }
+[data-theme="dark"] .fx-rain { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='120'%3E%3Cg stroke='%23bae6fd' stroke-width='1.2' stroke-linecap='round' opacity='.6'%3E%3Cpath d='M14 6l-5 22'/%3E%3Cpath d='M52 46l-5 22'/%3E%3Cpath d='M30 86l-5 22'/%3E%3C/g%3E%3C/svg%3E"); }
+@keyframes fxRain { to { transform: translateY(240px); } }
+@keyframes fxRain2 { to { transform: translateY(320px); } }
+.fx-ripple { bottom: calc(var(--fxb) + 10px); width: 46px; height: 12px; margin-left: -23px; border: 1.5px solid rgba(14,116,144,.65); border-radius: 50%; opacity: 0; animation: fxRipple var(--d) ease-out var(--delay) infinite; }
+[data-theme="dark"] .fx-ripple { border-color: rgba(125,211,252,.7); }
+@keyframes fxRipple { 0% { transform: scale(.2); opacity: calc(var(--fxo) * .85); } 100% { transform: scale(1.6); opacity: calc(var(--fxo) * 0); } }
+.fx-cloud { width: var(--s); height: calc(var(--s) * .42); --cl: rgba(100,116,139,.32); opacity: calc(var(--fxo) * .8); animation: fxDrift var(--d) ease-in-out var(--delay) infinite alternate;
+  background: radial-gradient(closest-side at 30% 62%, var(--cl) 62%, transparent), radial-gradient(closest-side at 60% 42%, var(--cl) 66%, transparent), radial-gradient(closest-side at 82% 66%, var(--cl) 58%, transparent); }
+[data-theme="dark"] .fx-cloud { --cl: rgba(148,163,184,.3); }
+@keyframes fxDrift { from { transform: translateX(-8vw); } to { transform: translateX(14vw); } }
+.fx-flash { inset: 0; background: radial-gradient(ellipse at 50% 0, rgba(219,234,254,.95), rgba(191,219,254,.35) 55%, transparent 80%); opacity: 0; animation: fxFlash var(--d) linear var(--delay) infinite; }
+@keyframes fxFlash { 0%, 1.7%, 100% { opacity: calc(var(--fxo) * 0); } .8% { opacity: calc(var(--fxo) * .25); } }
+
+/* Sale season: confetti cannons, price tags, sliding corner stripes */
+.fx-cannon { bottom: calc(var(--fxb) + 10px); width: 4px; height: 4px; } .fx-cannon.l { left: 2%; } .fx-cannon.r { right: 2%; }
+.fx-cannon i { width: 4px; height: 4px; border-radius: 1px; opacity: 0; animation: fxCannon var(--d) linear var(--delay) infinite; }
+@keyframes fxCannon { 0% { transform: translate(0, 0) scale(.2) rotate(0deg); opacity: 0; animation-timing-function: cubic-bezier(.2, .8, .3, 1); } 3% { opacity: 1; } 28% { transform: translate(calc(var(--dx) * .7), calc(var(--up) * -1)) scale(1) rotate(200deg); animation-timing-function: ease-in; } 60% { transform: translate(var(--dx), calc(var(--up) * -.35)) scale(1) rotate(420deg); opacity: .9; } 72%, 100% { transform: translate(calc(var(--dx) * 1.1), 0) scale(1) rotate(520deg); opacity: 0; } }
+.fx-stripes { width: calc(220px * var(--k)); height: calc(220px * var(--k)); overflow: hidden; opacity: calc(var(--fxo) * .5); }
+.fx-stripes.tr { right: 0; top: var(--top0); clip-path: polygon(0 0, 100% 0, 100% 100%); } .fx-stripes.bl { left: 0; bottom: var(--fxb); clip-path: polygon(0 0, 0 100%, 100% 100%); }
+.fx-stripes i { position: absolute; top: -40px; bottom: -40px; left: -120px; right: -40px; background: repeating-linear-gradient(135deg, rgba(245,158,11,.55) 0 14px, transparent 14px 28px, rgba(219,39,119,.4) 28px 42px, transparent 42px 56px); animation: fxSlide var(--d) linear infinite; }
+@keyframes fxSlide { to { transform: translateX(79.2px); } }
+
+/* ---------- pause every decoration while the app works (it stays visible, just still) ---------- */
+:root.fmp-busy :is(.fest-fx .fx, .fest-fx .fx *, .glow-bar, .mesh i, .hero, .hero .orb, .title-wrap h1),
+:root.fmp-heavy :is(.fest-fx .fx, .fest-fx .fx *, .glow-bar, .mesh i, .hero, .hero .orb, .title-wrap h1),
+:root.fmp-hidden :is(.fest-fx .fx, .fest-fx .fx *, .glow-bar, .mesh i, .hero, .hero .orb, .title-wrap h1) { animation-play-state: paused !important; }
+:root:has(.modal-bg:not(.look-bg), .chip.busy, progress, .progress:not([hidden]), .spinner:not([hidden]), [aria-busy="true"]) :is(.fest-fx .fx, .fest-fx .fx *, .glow-bar, .mesh i, .hero, .hero .orb, .title-wrap h1) { animation-play-state: paused !important; }
+.fest-fx.fx-paused .fx, .fest-fx.fx-paused .fx * { animation-play-state: paused !important; }
+/* no movement at all for people who turned motion off */
+@media (prefers-reduced-motion: reduce) { .fest-fx .fx, .fest-fx .fx *, .glow-bar, .title-wrap h1 { animation: none !important; } }
+.fest-fx.still .fx, .fest-fx.still .fx * { animation: none !important; }
+@media print { .fest-fx, .fest-bar, .glow-bar, .fest-pill { display: none !important; } .title-wrap h1 { color: #000; background: none; } }

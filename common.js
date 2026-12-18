@@ -43,6 +43,10 @@ export function bindCsv(root, id, filename, headers, rowsFn) {
 
 /** Generic table → PDF (jsPDF) for printable reports. */
 export function tablePdf(title, subtitle, headers, rows, factory = '') {
+  window.fmpBusy?.(true);
+  try { return tablePdfInner(title, subtitle, headers, rows, factory); } finally { window.fmpBusy?.(false); }
+}
+function tablePdfInner(title, subtitle, headers, rows, factory = '') {
   const { jsPDF } = window.jspdf;
   const landscape = headers.length > 6;
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: landscape ? 'landscape' : 'portrait' });

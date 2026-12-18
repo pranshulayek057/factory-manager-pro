@@ -51,13 +51,16 @@ export function render(v, ctx) {
 
   v.innerHTML = `
     <section class="hero">
+      <div class="fest-fx hero-fx" aria-hidden="true"></div>
       <span class="orb o1" aria-hidden="true"></span><span class="orb o2" aria-hidden="true"></span>
+      ${ctx.theme.festMsg() ? `<div class="fest-pill">${esc(ctx.theme.festMsg())}</div>` : ''}
       <h2>${esc(greet)}${S.settings.factoryName ? `, ${esc(S.settings.factoryName)}` : ''} 👋</h2>
       <p>${first ? esc(t('emptyBook')) : esc(CRUMB_DATE())}</p>
       ${first ? '' : `<div class="hero-stats"><div>${t('salesToday')}<b>${money(salesT.billed)}</b></div><div>${t('toReceive')}<b>${money(dues.totalDue)}</b></div><div>${t('todayPresent')}<b>${present}/${active.length}</b></div><div>${t('todayExp')}<b>${money(expToday.total)}</b></div></div>`}
       <div class="btn-row">${first ? `<a class="btn white" href="#/settings">${icon('gear')} ${esc(t('setupFactory'))}</a><a class="btn" href="#/workers">${icon('users')} ${t('addWorker')}</a>`
         : `<button class="btn white" type="button" data-q="sale">${icon('bag')} ${t('newSale')}</button><a class="btn" href="#/attendance">${icon('calendar')} ${t('markAttendance')}</a><button class="btn" type="button" data-q="prod">${icon('box')} ${t('addProduction')}</button>`}</div>
     </section>
+    <div class="glow-bar" aria-hidden="true"></div>
     <div class="quote-card" id="quote" role="button" tabindex="0" title="Tap for another">${quoteInner(randomQuote(getLang()))}</div>
     <div class="quick hide-mobile">
       <a href="#/attendance"><span class="q-ico">${icon('calendar')}</span><span>${t('markAttendance')}<small>${att.length}/${active.length} marked today</small></span></a>

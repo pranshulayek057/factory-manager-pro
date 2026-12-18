@@ -8,8 +8,9 @@ import { Sync } from './sync.js';
 import { isSignInReturn, finishGoogleSignIn } from './gcloud.js';
 import { installGlobalFeedback, fx, prefs } from './feedback.js';
 import { Lock, showLockScreen } from './lock.js';
+import { buildFx, fillHeroFx, wireFx, FESTS } from './fest.js';
 
-export const APP_VERSION = '2.8.1';
+export const APP_VERSION = '2.9.0';
 import { VIEWS } from './views.js';
 import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
@@ -33,29 +34,91 @@ const ROUTES = { overview: 'overview', workers: 'workers', attendance: 'attendan
 const route = () => { const r = (location.hash || '#/overview').slice(2).split('?')[0]; return Object.keys(ROUTES).find((k) => ROUTES[k] === r) || 'overview'; };
 const ls = { get: (k, d = null) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
 
-// ---------------------------------------------------------------- themes
-const ACCENTS = { royal: '#4f46e5', emerald: '#059669', saffron: '#ea580c', rose: '#e11d48', ocean: '#0891b2', sunset: '#f97316', aurora: '#14b8a6', grape: '#8b5cf6', forest: '#16a34a', midnight: '#2563eb' };
-const ACCENT2 = { royal: '#7c3aed', emerald: '#0d9488', saffron: '#e11d48', rose: '#c026d3', ocean: '#0891b2', sunset: '#ec4899', aurora: '#8b5cf6', grape: '#d946ef', forest: '#84cc16', midnight: '#06b6d4' };
+// ---------------------------------------------------------------- themes (Look & feel)
+// One system: fmp.theme (light | dark, missing = Auto), fmp.accent (missing = Classic), fmp.fest (auto | off | festival, missing = auto).
+// js/theme-boot.js applies the same keys before the first paint and owns the festival calendar (window.fmpFestNow).
+const ACCENTS = { classic: ['#4f46e5', '#c026d3'], sunset: ['#ea580c', '#e11d48'], ocean: ['#0369a1', '#0d9488'], forest: ['#15803d', '#ca8a04'], royal: ['#7e22ce', '#d97706'], rose: ['#e11d48', '#fb923c'], mint: ['#0d9488', '#10b981'], gold: ['#b45309', '#ca8a04'] };
+const FEST_ICON = { newyear: '🎆', sankranti: '🪁', tiranga: '🇮🇳', holi: '🎨', rakhi: '🎀', ganesh: '🌼', durga: '🌺', diwali: '🪔', christmas: '🎄', monsoon: '🌧️', sale: '🛒' };
+const lsDel = (k) => { try { localStorage.removeItem(k); } catch { /* storage blocked */ } };
 export const theme = {
-  mode: () => ls.get('fmp.mode', 'system'),
-  accent: () => (ACCENTS[ls.get('fmp.accent')] ? ls.get('fmp.accent') : 'royal'),
-  resolved: () => { const m = theme.mode(); return m === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : m; },
+  mode: () => { const m = ls.get('fmp.theme'); return m === 'light' || m === 'dark' ? m : 'auto'; },
+  accent: () => { const a = ls.get('fmp.accent'); return ACCENTS[a] && a !== 'classic' ? a : 'classic'; },
+  /** what the person picked: auto | off | a festival. An unknown stored value shows nothing (treated as Off). */
+  festPick: () => { const f = ls.get('fmp.fest') || 'auto'; return f === 'off' || f === 'auto' || FESTS.includes(f) ? f : 'off'; },
+  /** the festival look showing right now ('' = none) */
+  fest: () => { const f = theme.festPick(); const F = f === 'auto' ? (window.fmpFestNow ? window.fmpFestNow() : '') : (f === 'off' ? '' : f); return FESTS.includes(F) ? F : ''; },
+  resolved: () => { const m = theme.mode(); return m === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : m; },
+  festMsg: () => { const F = theme.fest(); return F ? `${FEST_ICON[F]} ${t('fm_' + F)}` : ''; },
   apply() {
-    const root = document.documentElement;
-    root.dataset.theme = theme.resolved(); root.dataset.accent = theme.accent();
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme.resolved() === 'dark' ? '#0b1020' : ACCENTS[theme.accent()]);
+    const root = document.documentElement, F = theme.fest(), A = theme.accent();
+    root.dataset.theme = theme.resolved();
+    if (A === 'classic') root.removeAttribute('data-accent'); else root.dataset.accent = A;
+    if (F) root.dataset.fest = F; else root.removeAttribute('data-fest');
+    const pri = getComputedStyle(root).getPropertyValue('--pri').trim() || '#4f46e5';
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme.resolved() === 'dark' ? '#0b1020' : pri);
+    if (F !== theme._fx) { theme._fx = F; buildFx(F); }
+    renderFestBar();
   },
-  /** Change with a smooth cross-fade where the browser supports View Transitions. */
+  /** Change with a smooth cross-fade where the browser supports View Transitions. Defaults remove their key. */
   set(patch) {
-    if (patch.mode) ls.set('fmp.mode', patch.mode);
-    if (patch.accent) ls.set('fmp.accent', patch.accent);
+    if (patch.mode) { if (patch.mode === 'auto') lsDel('fmp.theme'); else ls.set('fmp.theme', patch.mode); }
+    if (patch.accent) { if (patch.accent === 'classic') lsDel('fmp.accent'); else ls.set('fmp.accent', patch.accent); }
+    if (patch.fest) { if (patch.fest === 'auto') lsDel('fmp.fest'); else ls.set('fmp.fest', patch.fest); }
     const go = () => { theme.apply(); renderShell(); renderView(false); };
-    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(go); else go();
+    // light/dark gets a soft cross-fade; colour and festival changes apply at once (no full-page snapshot of a busy scene)
+    if (patch.mode && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(go); else go();
   },
-  ACCENTS, ACCENT2,
+  ACCENTS, FEST_ICON, FESTS, _fx: null,
 };
+function renderFestBar() {
+  const bar = document.getElementById('festBar'); if (!bar) return;
+  const msg = theme.festMsg();
+  bar.hidden = !msg || route() === 'overview'; // Overview shows it as a pill inside the hero instead
+  bar.innerHTML = msg ? `<span>${esc(msg)}</span>` : '';
+}
+
+/** The Look & feel panel (header button and Settings both open this one panel). */
+export function openLookPanel() {
+  const opener = document.activeElement;
+  const pressed = (on) => `aria-pressed="${on ? 'true' : 'false'}"`;
+  const body = () => {
+    const m = theme.mode(), a = theme.accent(), f = theme.festPick();
+    return `<section><h3 id="lkMode">${esc(t('lightOrDark'))}</h3><div class="look-seg" role="group" aria-labelledby="lkMode">
+        ${[['auto', '🌗', t('system')], ['light', '☀️', t('light')], ['dark', '🌙', t('dark')]].map(([k, e, l]) => `<button type="button" class="look-opt" data-lk-mode="${k}" ${pressed(m === k)}><span aria-hidden="true">${e}</span>${esc(l)}</button>`).join('')}</div></section>
+      <section><h3 id="lkCol">${esc(t('colorTheme'))}</h3><div class="look-sw" role="group" aria-labelledby="lkCol">
+        ${Object.entries(ACCENTS).map(([k, [c1, c2]]) => `<button type="button" class="look-opt" data-lk-accent="${k}" ${pressed(a === k)}><i class="sw" style="background:linear-gradient(135deg,${c1},${c2})" aria-hidden="true"></i>${esc(t(k))}</button>`).join('')}</div></section>
+      <section><h3 id="lkFest">${esc(t('festivalLook'))}</h3><div class="look-fest" role="group" aria-labelledby="lkFest">
+        ${['auto', 'off', ...FESTS].map((k) => `<button type="button" class="look-opt" data-lk-fest="${k}" ${pressed(f === k)}>${k === 'auto' ? esc(t('system')) : k === 'off' ? esc(t('off')) : `<span aria-hidden="true">${FEST_ICON[k]}</span>${esc(t('f_' + k))}`}</button>`).join('')}</div>
+        <p class="look-note">${esc(t('festNote'))}</p></section>`;
+  };
+  const mo = modal({ title: t('lookFeel'), body: `<div class="look-body">${body()}</div>` });
+  mo.el.classList.add('look'); mo.el.closest('.modal-bg').classList.add('look-bg');
+  const refresh = () => { const box = mo.el.querySelector('.look-body'); const k = document.activeElement?.closest('[data-lk-mode],[data-lk-accent],[data-lk-fest]'); const sel = k ? [...k.attributes].find((x) => x.name.startsWith('data-lk-')) : null; box.innerHTML = body(); if (sel) box.querySelector(`[${sel.name}="${sel.value}"]`)?.focus({ preventScroll: true }); };
+  mo.el.addEventListener('click', (e) => {
+    const b = e.target.closest('.look-opt'); if (!b) return;
+    if (b.dataset.lkMode) theme.set({ mode: b.dataset.lkMode });
+    else if (b.dataset.lkAccent) { theme.set({ accent: b.dataset.lkAccent }); if (theme.fest()) toast(t('festOnToast')); }
+    else if (b.dataset.lkFest) theme.set({ fest: b.dataset.lkFest });
+    refresh();
+  });
+  // focus: the chosen Light/Dark button on PC; give focus back to the opener when the panel closes
+  if (!matchMedia('(pointer: coarse)').matches) requestAnimationFrame(() => mo.el.querySelector('[data-lk-mode][aria-pressed="true"]')?.focus({ preventScroll: true }));
+  const bg = mo.el.closest('.modal-bg');
+  const obs = new MutationObserver(() => { if (!bg.isConnected) { obs.disconnect(); const tb = document.getElementById('themeBtn'); (opener && opener.isConnected ? opener : tb)?.focus?.({ preventScroll: true }); } });
+  obs.observe(document.body, { childList: true });
+  return mo;
+}
+
+/* ---- pause decorations while the app works: counter, hidden tab, long lists ---- */
+let busyN = 0;
+window.fmpBusy = (on) => { busyN = Math.max(0, busyN + (on ? 1 : -1)); document.documentElement.classList.toggle('fmp-busy', busyN > 0); };
+document.addEventListener('visibilitychange', () => document.documentElement.classList.toggle('fmp-hidden', document.hidden));
+// the auto festival changes by itself at midnight (checked every minute; cheap)
+setInterval(() => { if (theme.festPick() === 'auto' && theme.fest() !== theme._fx) { theme.apply(); if (route() === 'overview') renderView(false); } }, 60000);
+
 theme.apply();
-matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (theme.mode() === 'system') { theme.apply(); renderView(false); } });
+wireFx();
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (theme.mode() === 'auto') { theme.apply(); renderShell(); renderView(false); } });
 setLang(getLang());
 
 // ---------------------------------------------------------------- install (PWA)
@@ -177,9 +240,10 @@ function renderShell() {
           <button class="chip" id="statusChip" type="button"></button>
           <button class="btn icon ghost ${S.lockOn ? '' : 'hidden'}" id="lockBtn" aria-label="${esc(t('lockNow'))}" title="${esc(t('lockNow'))}">${icon('lock')}</button>
           <button class="btn icon ghost" id="langBtn" aria-label="${esc(t('language'))}" title="English / हिन्दी">${icon('globe')}</button>
-          <button class="btn icon ghost" id="themeBtn" aria-label="${esc(t('theme'))}">${icon(theme.resolved() === 'dark' ? 'sun' : 'moon')}</button>
+          <button class="btn icon ghost look-btn" id="themeBtn" type="button" aria-haspopup="dialog" aria-label="${esc(t('lookFeel'))}" title="${esc(t('lookFeel'))}"><span class="emo" aria-hidden="true">${theme.mode() === 'auto' ? '🌗' : theme.mode() === 'dark' ? '🌙' : '☀️'}</span></button>
         </div>
       </header>
+      <div class="fest-bar" id="festBar" hidden></div>
       <main class="content" id="view" tabindex="-1"></main>
     </div>
     <nav class="bottomnav" aria-label="Quick navigation">
@@ -191,11 +255,11 @@ function renderShell() {
   bindShell(document);
   $('#menuBtn').onclick = openDrawer;
   $('#langBtn').onclick = () => { setLang(getLang() === 'en' ? 'hi' : 'en'); renderShell(); renderView(false); };
-  $('#themeBtn').onclick = () => theme.set({ mode: theme.resolved() === 'dark' ? 'light' : 'dark' });
+  $('#themeBtn').onclick = () => openLookPanel();
   $('#statusChip').onclick = () => { location.hash = '#/settings'; };
   $('#fab').onclick = openQuickAdd;
   $('#lockBtn').onclick = () => lockApp();
-  renderStatus();
+  renderStatus(); renderFestBar();
 }
 function bindShell(root) {
   root.querySelectorAll('[data-install]').forEach((b) => { b.onclick = doInstall; });
@@ -242,13 +306,14 @@ function openQuickAdd() {
   });
 }
 
-const ctx = () => ({ S, store, t, fx, prefs, APP_VERSION, lockApp: () => lockApp(), refreshLock: () => refreshLockState(), checkForUpdate: () => checkForUpdate(), sync: S.sync, refreshShell: async () => { await loadData(); renderShell(); renderView(false); }, rerender: () => renderView(false), reload: async () => { await loadData(); renderView(false); }, theme, doInstall, canInstall, backupInfo, markBackedUp });
+const ctx = () => ({ S, store, t, fx, prefs, APP_VERSION, openLook: () => openLookPanel(), lockApp: () => lockApp(), refreshLock: () => refreshLockState(), checkForUpdate: () => checkForUpdate(), sync: S.sync, refreshShell: async () => { await loadData(); renderShell(); renderView(false); }, rerender: () => renderView(false), reload: async () => { await loadData(); renderView(false); }, theme, doInstall, canInstall, backupInfo, markBackedUp });
 
 const CRUMB = { overview: () => new Date().toLocaleDateString(getLang() === 'hi' ? 'hi-IN' : 'en-IN', innerWidth < 600 ? { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) };
 const ORDER = ['overview', 'dues', 'attendance', 'production', 'payments', 'sales', 'inventory', 'expenseLedger', 'myMoney', 'factoryExpenses', 'personalExpenses', 'reports', 'workers', 'settings'];
 let lastRoute = null;
 export function renderView(animate = true) {
   if (!S.repo) return;
+
   S.dirty = false;
   const k = route();
   const dir = lastRoute && lastRoute !== k ? (ORDER.indexOf(k) > ORDER.indexOf(lastRoute) ? 'from-right' : 'from-left') : '';
@@ -265,6 +330,8 @@ export function renderView(animate = true) {
     VIEWS[ROUTES[k]].render(v, ctx());
     if (!window.__fmpReady) window.__fmpReady = Math.round(performance.now());
   } catch (e) { console.error(e); v.innerHTML = `<div class="banner bad">Display error: ${esc(e.message)}</div>`; }
+  fillHeroFx(v); renderFestBar();
+  document.documentElement.classList.toggle('fmp-heavy', v.querySelectorAll('tr, .ledger-row, .att-row, .list-row, .bin-item').length > 150);
   if (keep) { const el = v.querySelector(`[data-f="${keep.f}"]`); if (el) { el.focus({ preventScroll: true }); try { if (keep.s !== null && keep.s !== undefined) el.setSelectionRange(keep.s, keep.e); } catch { /* date/select */ } } }
   if (animate) {
     v.classList.remove('view-enter', 'from-right', 'from-left'); void v.offsetWidth; v.classList.add('view-enter'); if (dir) v.classList.add(dir);
@@ -369,6 +436,10 @@ async function boot() {
   installGlobalFeedback();
   S.repo = new Repo(store, S.ns, { actor: 'owner', deviceId: S.deviceId });
   S.sync = new Sync(store, S.ns); S.syncOn = await S.sync.enabled();
+  { // pause decorations while a sync runs (same result, just wrapped)
+    const raw = S.sync.syncNow.bind(S.sync);
+    S.sync.syncNow = (opts) => { window.fmpBusy(true); const p = Promise.resolve().then(() => raw(opts)); p.then(() => window.fmpBusy(false), () => window.fmpBusy(false)); return p; };
+  }
   // Coming back from Google's sign-in page: finish the sign-in, then open Settings → Sync.
   let signInNote = null;
   if (isSignInReturn()) {

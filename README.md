@@ -1,10 +1,16 @@
-# Factory Manager Pro 2.8.1
+# Factory Manager Pro 2.9.0
 
 A colourful, offline app for garment factory owners. It covers workers, attendance, piece-rate production, worker payments with receipts, **sales bills with customer dues**, **inventory (stock / raw material) with a profit dashboard**, an **Expense Ledger** of every expense, and a cashbook. It works on Android, iPhone and Windows/Mac, in English or हिन्दी.
 
 **No login.** All data is saved on the device, and you can switch on encrypted sync between your own devices. **₹0 cost**, and it works with no internet once opened.
 
 ![PC dashboard](./pc-dashboard.png)
+
+## What's new in 2.9.0 — Look & feel
+- One **Look & feel** button in the header (🌗 / ☀️ / 🌙). It opens a panel: Light or dark (Auto / Light / Dark), 8 colour themes (Classic, Sunset, Ocean, Forest, Royal, Rose, Mint, Gold) and **Festival look**.
+- Festival looks with calm animated scenes behind the app: New Year, Sankranti, Tiranga, Holi, Rakhi, Ganesh, Durga Puja, Diwali, Christmas, Monsoon and Sale season. **Auto** turns each one on by itself on its dates (dates for 2026–2030 are in `js/theme-boot.js`, easy to extend). Sale season only when picked.
+- Decorations stay behind the content, pause while the app works (export, restore, PDF/PNG, sync, open forms, long lists, hidden tab, while you tap/type/scroll) and do not move at all when the phone/PC asks for reduced motion.
+- Nothing changed in data, calculations, sync or backups. Old colour choices are moved to the nearest new colour automatically.
 
 ## What's new in 2.8.1
 - A dedication line at the bottom of Home: "Special thanks to Pranshu Layek for making this project possible." (also in Settings → About, English and Hindi).
