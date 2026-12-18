@@ -818,6 +818,20 @@ export class Repo {
     return { item, renamed, changedPast };
   }
 
+  /** Save a new order for a pick-list. `keys` must be exactly the list's current items, in the new order. */
+  async reorderList(kind, keys) {
+    const sKey = Repo.LIST_KEYS[kind]; must(sKey, 'Unknown list');
+    const s = await this.settings();
+    const list = s[sKey];
+    const byKey = new Map(list.map((x) => [String(Repo.keyOf(kind, x)), x]));
+    must(Array.isArray(keys) && keys.length === list.length && new Set(keys.map(String)).size === keys.length && keys.every((k) => byKey.has(String(k))),
+      'The list was changed on another screen or device — open it again and retry');
+    const next = keys.map((k) => byKey.get(String(k)));
+    if (next.every((x, i) => x === list[i])) return { changed: false };
+    await this._commit([{ coll: 'settings', record: { ...s, [sKey]: next, id: 'main' } }, this._audit('list.reorder', 'settings', 'main', { list: kind })]);
+    return { changed: true };
+  }
+
   /** Remove an item from a pick-list. Past entries keep their text; built-ins that the app relies on are protected. */
   async removeListItem(kind, key) {
     const sKey = Repo.LIST_KEYS[kind]; must(sKey, 'Unknown list');

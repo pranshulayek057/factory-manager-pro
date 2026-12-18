@@ -1134,3 +1134,11 @@ body { background: linear-gradient(180deg, var(--herotop) 0, var(--bg) 420px) no
 @media (prefers-reduced-motion: reduce) { .fest-fx .fx, .fest-fx .fx *, .glow-bar, .title-wrap h1 { animation: none !important; } }
 .fest-fx.still .fx, .fest-fx.still .fx * { animation: none !important; }
 @media print { .fest-fx, .fest-bar, .glow-bar, .fest-pill { display: none !important; } .title-wrap h1 { color: #000; background: none; } }
+
+/* v2.9.1: “Adjust order” panel for pick-lists */
+.arr-list { max-height: min(56vh, 520px); overflow-y: auto; padding: 2px; }
+.arr-item { gap: 8px; padding: 6px 6px 6px 10px; }
+.arr-item .arr-n { width: 22px; flex: none; text-align: right; font-size: .8rem; font-weight: 700; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.arr-item .btn.icon { font-size: 1.15rem; font-weight: 800; min-width: 44px; min-height: 44px; }
+.arr-item .btn.icon:disabled { opacity: .3; }
+.arr-item.moved { border-color: var(--pri); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pri) 18%, transparent); }

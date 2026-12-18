@@ -18,11 +18,12 @@ export function listEditor(box, ctx) {
   const sub = (x) => st.tab === 'categories' ? (x.department || '—') : st.tab === 'statuses' ? `${x.label} · ${x.value} day${x.builtin ? ' · built-in' : ''}` : (locked(x) ? 'automatic — used by worker payments' : '');
   const label = (x) => st.tab === 'statuses' ? x.code : key(x);
   box.innerHTML = `<div class="tabs" role="tablist">${LISTS.map(([k, l]) => `<button type="button" role="tab" data-lt="${k}" class="${st.tab === k ? 'active' : ''}" aria-selected="${st.tab === k}">${t(l)}</button>`).join('')}</div>
-    <div class="btn-row" style="margin-bottom:12px"><span class="muted small">${items.length} items</span><div class="spacer"></div><button type="button" class="btn primary sm" id="liAdd">${icon('plus')} ${t('addNew')}</button></div>
+    <div class="btn-row" style="margin-bottom:12px"><span class="muted small">${items.length} items</span><div class="spacer"></div>${items.length > 1 ? `<button type="button" class="btn sm" id="liOrder">↕ ${t('adjustOrder')}</button>` : ''}<button type="button" class="btn primary sm" id="liAdd">${icon('plus')} ${t('addNew')}</button></div>
     <div class="list-items">${items.map((x, i) => `<div class="list-item" style="--c:${catColor(key(x))}"><span class="sw"></span><div class="li-main"><b>${esc(label(x))}</b>${sub(x) ? `<small>${esc(sub(x))}</small>` : ''}</div>
       ${locked(x) ? `<span class="badge">${icon('shield').replace('<svg', '<svg width="12" height="12"')} locked</span>` : `<button type="button" class="btn icon ghost" data-ed="${i}" aria-label="${t('edit')} ${esc(label(x))}">${icon('edit')}</button>${x.builtin ? '' : `<button type="button" class="btn icon ghost" data-rm="${i}" aria-label="${t('delete')} ${esc(label(x))}" style="color:var(--bad)">${icon('trash')}</button>`}`}</div>`).join('')}</div>`;
   box.querySelectorAll('[data-lt]').forEach((b) => { b.onclick = () => { st.tab = b.dataset.lt; listEditor(box, ctx); }; });
   box.querySelector('#liAdd').onclick = () => itemForm(ctx, st.tab, null);
+  const ord = box.querySelector('#liOrder'); if (ord) ord.onclick = () => arrangeList(ctx, st.tab);
   box.querySelectorAll('[data-ed]').forEach((b) => { b.onclick = () => itemForm(ctx, st.tab, items[+b.dataset.ed]); });
   box.querySelectorAll('[data-rm]').forEach((b) => {
     b.onclick = async () => {
@@ -32,6 +33,43 @@ export function listEditor(box, ctx) {
       if (!(await confirmBox(`${t('delete')} “${label(it)}”?`, `Remove it from the list.${used}`, t('delete')))) return;
       try { await S.repo.removeListItem(st.tab, k); toast('Removed', 'good'); } catch (e) { toast(e.message, 'bad'); }
     };
+  });
+}
+
+/** “Adjust order”: move items up / down with ↑ ↓, then Save order. The same order then shows in every form, filter and the expense tracker. */
+export function arrangeList(ctx, kind, onSaved) {
+  const { S } = ctx;
+  const title = t((LISTS.find(([k]) => k === kind) || [kind, kind])[1]);
+  let keys = S.settings[Repo.LIST_KEYS[kind]].map((x) => String(Repo.keyOf(kind, x)));
+  const original = keys.join('\u0000');
+  const row = (k, i) => `<div class="list-item arr-item" style="--c:${catColor(k)}"><span class="arr-n">${i + 1}</span><span class="sw"></span><div class="li-main"><b>${esc(k)}</b></div>
+      <button type="button" class="btn icon ghost" data-mv="${i}" data-d="-1" aria-label="${esc(t('moveUp'))}: ${esc(k)}" title="${esc(t('moveUp'))}" ${i === 0 ? 'disabled' : ''}>↑</button>
+      <button type="button" class="btn icon ghost" data-mv="${i}" data-d="1" aria-label="${esc(t('moveDown'))}: ${esc(k)}" title="${esc(t('moveDown'))}" ${i === keys.length - 1 ? 'disabled' : ''}>↓</button></div>`;
+  const draw = (box, focusKey, dir) => {
+    box.innerHTML = keys.map(row).join('');
+    if (focusKey != null) { // keep the keyboard / screen-reader focus on the item that just moved
+      const i = keys.indexOf(focusKey); const btn = box.querySelector(`[data-mv="${i}"][data-d="${dir}"]:not(:disabled)`) || box.querySelector(`[data-mv="${i}"]:not(:disabled)`);
+      btn?.focus({ preventScroll: true }); box.children[i]?.scrollIntoView({ block: 'nearest' });
+      box.children[i]?.classList.add('moved');
+    }
+  };
+  modal({
+    title: `↕ ${t('adjustOrder')} · ${title}`,
+    body: `<p class="hint" style="margin:0 0 12px">${esc(t('orderHint'))}</p><div class="list-items arr-list" id="arrList"></div>`,
+    submitLabel: t('saveOrder'),
+    onOpen: (form) => {
+      const box = form.querySelector('#arrList'); draw(box);
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-mv]'); if (!b || b.disabled) return;
+        const i = +b.dataset.mv, d = +b.dataset.d, j = i + d; if (j < 0 || j >= keys.length) return;
+        const k = keys[i]; [keys[i], keys[j]] = [keys[j], keys[i]]; draw(box, k, d);
+      });
+    },
+    onSubmit: async () => {
+      if (keys.join('\u0000') === original) return true;
+      await S.repo.reorderList(kind, keys);
+      toast(t('orderSaved'), 'good'); onSaved?.();
+    },
   });
 }
 

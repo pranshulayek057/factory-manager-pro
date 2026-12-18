@@ -7,7 +7,7 @@ import { icon, toast, emptyState, chart } from './dom.js';
 import { money, monthRange, defaultWallet, walletOn } from './common.js';
 
 import { catColor, CAT_COLORS as COLORS } from './dom.js';
-import { itemForm } from './lists.js';
+import { itemForm, arrangeList } from './lists.js';
 export { catColor };
 const MODE_LABEL = { Cash: 'Cash', UPI: 'UPI', 'Debit Card': 'Debit card', 'Credit Card': 'Credit card', 'Bank Transfer': 'Bank', Other: 'Other' };
 
@@ -29,7 +29,7 @@ export function trackerHtml(S) {
         <div class="seg-kind" role="tablist"><button type="button" role="tab" data-kind="factory" class="${st.kind === 'factory' ? 'on' : ''}" aria-selected="${st.kind === 'factory'}">${t('factory')}</button><button type="button" role="tab" data-kind="personal" class="${st.kind === 'personal' ? 'on' : ''}" aria-selected="${st.kind === 'personal'}">${t('personalShort')}</button></div></div>
       <form id="trkForm" novalidate autocomplete="off">
         <label class="amount-in"><span aria-hidden="true">₹</span><input id="trkAmount" name="amount" inputmode="decimal" placeholder="0" aria-label="${esc(t('amount'))}"></label>
-        <div class="field"><label>${t('category')}</label><div class="pills scroll" id="trkCats">${cats.map((c) => `<button type="button" class="pill-btn ${st.cat === c ? 'on' : ''}" data-cat="${esc(c)}" style="--c:${catColor(c)}"><span class="dot"></span>${esc(c)}</button>`).join('')}<button type="button" class="pill-btn add-pill" data-newcat>${icon('plus').replace('<svg', '<svg width="16" height="16"')} ${t('newCategory')}</button><button type="button" class="pill-btn add-pill" data-editcats>${icon('edit').replace('<svg', '<svg width="16" height="16"')} ${t('editList')}</button></div></div>
+        <div class="field"><label>${t('category')}</label><div class="pills scroll" id="trkCats">${cats.map((c) => `<button type="button" class="pill-btn ${st.cat === c ? 'on' : ''}" data-cat="${esc(c)}" style="--c:${catColor(c)}"><span class="dot"></span>${esc(c)}</button>`).join('')}<button type="button" class="pill-btn add-pill" data-newcat>${icon('plus').replace('<svg', '<svg width="16" height="16"')} ${t('newCategory')}</button><button type="button" class="pill-btn add-pill" data-ordercats>↕ ${t('adjustOrder')}</button><button type="button" class="pill-btn add-pill" data-editcats>${icon('edit').replace('<svg', '<svg width="16" height="16"')} ${t('editList')}</button></div></div>
         <div class="field" style="margin-top:12px"><label>${t('mode')}</label><div class="pills" id="trkModes">${C.PAYMENT_MODES.map((m) => `<button type="button" class="pill-btn ${st.mode === m ? 'on' : ''}" data-mode="${esc(m)}">${esc(MODE_LABEL[m])}</button>`).join('')}</div></div>
         ${st.kind === 'factory' && walletOn() ? `<div class="field" style="margin-top:12px"><label>${t('paidFrom')}</label><div class="pills wallet-pills" id="trkWallet"><button type="button" class="pill-btn ${st.wallet === 'owner' ? 'on' : ''}" data-wallet="owner">👤 ${t('myPocket')}</button><button type="button" class="pill-btn ${st.wallet === 'factory' ? 'on' : ''}" data-wallet="factory">🏭 ${t('factoryCash')}</button></div></div>` : ''}
         <div class="row2"><input name="note" placeholder="${esc(t('noteOptional'))}" aria-label="${esc(t('noteOptional'))}"><button class="btn primary" type="submit">${icon('check')} ${t('saveExpense')}</button></div>
@@ -63,6 +63,7 @@ export function bindTracker(root, ctx) {
   const kindList = st.kind === 'factory' ? 'fcats' : 'pcats';
   card.querySelector('[data-newcat]').onclick = () => itemForm(ctx, kindList, null, (name) => { st.cat = name; });
   card.querySelector('[data-editcats]').onclick = () => { S.ui.lists = { tab: kindList, scroll: true }; location.hash = '#/settings'; };
+  card.querySelector('[data-ordercats]').onclick = () => arrangeList(ctx, kindList);
   const f = card.querySelector('#trkForm'); const err = card.querySelector('#trkErr');
   f.onsubmit = async (e) => {
     e.preventDefault(); err.textContent = '';

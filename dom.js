@@ -215,7 +215,7 @@ export const catColor = (name = '') => { let h = 0; for (const c of String(name)
 // ---------------------------------------------------------------- scrollable tab rows: ‹ › arrows
 // Any row of tabs / chips that is wider than the screen gets arrow buttons (needed on a PC with a mouse;
 // on phones you can also swipe). The mouse wheel scrolls the row sideways too.
-const SCROLLERS = '.tabs, .dues-chips, .period-chips';
+const SCROLLERS = '.tabs, .dues-chips, .period-chips, .pills.scroll';
 function updateArrows(wrap) {
   const sc = wrap.querySelector(':scope > .hs-track'); if (!sc) return;
   const over = sc.scrollWidth - sc.clientWidth > 2;
