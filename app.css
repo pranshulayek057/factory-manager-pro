@@ -1142,3 +1142,9 @@ body { background: linear-gradient(180deg, var(--herotop) 0, var(--bg) 420px) no
 .arr-item .btn.icon { font-size: 1.15rem; font-weight: 800; min-width: 44px; min-height: 44px; }
 .arr-item .btn.icon:disabled { opacity: .3; }
 .arr-item.moved { border-color: var(--pri); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pri) 18%, transparent); }
+
+/* Privacy, terms & licences */
+.legal h4{margin:14px 0 4px;font-size:15px}.legal h4:first-child{margin-top:0}
+.legal p,.legal li{font-size:14px;line-height:1.55;margin:0 0 4px}.legal ul{margin:4px 0 6px;padding-left:20px}
+.legal a{color:var(--primary,inherit);text-decoration:underline}
+.legal-c{opacity:.7;font-size:12.5px;margin-top:10px}
