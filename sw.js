@@ -1,6 +1,6 @@
 // Service worker: precaches the whole app (code, fonts, libraries, icons) so it opens instantly and works in Airplane Mode.
 // VERSION changes on every release; old caches are removed on activate.
-const VERSION = 'fmp-v2.9.2';
+const VERSION = 'fmp-v2.9.3';
 const PRECACHE = [
   './',
   './app.css',

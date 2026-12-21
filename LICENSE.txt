@@ -1,0 +1,19 @@
+Copyright (c) 2026 Pranshu Layek. All rights reserved.
+
+Factory Manager Pro (the "Software"), including its source code, design and text, is the
+property of Pranshu Layek.
+
+The source code is publicly visible only because the app is hosted on GitHub Pages.
+Being able to see it does not give anyone a licence to it.
+
+You may use the app at its official address. Without prior written permission from
+Pranshu Layek, you may NOT copy, modify, merge, publish, distribute, sublicense, sell
+or host the Software or any part of it, or create derivative works from it.
+
+Third-party components keep their own licences: see the LICENSE-*.txt and LICENSE.*.md files.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
+IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY
+ARISING FROM THE USE OF THE SOFTWARE.
+
+Permission requests: contact Pranshu Layek.

@@ -1,10 +1,13 @@
-# Factory Manager Pro 2.9.2
+# Factory Manager Pro 2.9.3
 
 A colourful, offline app for garment factory owners. It covers workers, attendance, piece-rate production, worker payments with receipts, **sales bills with customer dues**, **inventory (stock / raw material) with a profit dashboard**, an **Expense Ledger** of every expense, and a cashbook. It works on Android, iPhone and Windows/Mac, in English or हिन्दी.
 
 **No login.** All data is saved on the device, and you can switch on encrypted sync between your own devices. **₹0 cost**, and it works with no internet once opened.
 
 ![PC dashboard](./pc-dashboard.png)
+
+## What's new in 2.9.3
+- Copyright notice: © Pranshu Layek. All rights reserved. See LICENSE.txt.
 
 ## What's new in 2.9.2
 - **Settings → About → ⚖️ Privacy, terms & licences** (English and हिन्दी): where your data is kept, how sync encryption works, your duty for workers' and customers' details (DPDP Act, 2023), sharing, no-warranty, trademarks and the open-source licences (Chart.js, jsPDF, Inter, Plus Jakarta Sans, Noto Sans Devanagari).
