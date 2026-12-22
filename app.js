@@ -10,7 +10,7 @@ import { installGlobalFeedback, fx, prefs } from './feedback.js';
 import { Lock, showLockScreen } from './lock.js';
 import { buildFx, fillHeroFx, wireFx, FESTS } from './fest.js';
 
-export const APP_VERSION = '2.9.3';
+export const APP_VERSION = '2.9.4';
 import { VIEWS } from './views.js';
 import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
@@ -381,23 +381,29 @@ let hadController = Boolean(navigator.serviceWorker?.controller);
 const isBusy = () => Boolean(document.querySelector('.modal-bg')) || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && document.activeElement.value);
 let pendingWorker = null;
 function reloadForUpdate() { try { sessionStorage.setItem('fmp.justUpdated', '1'); } catch { /* */ } location.reload(); }
-function showUpdateBar() {
-  if (document.getElementById('updateBar')) return;
-  const bar = document.createElement('div'); bar.id = 'updateBar'; bar.className = 'update-bar'; bar.setAttribute('role', 'status');
-  bar.innerHTML = `<span>✨ ${esc(t('newVersion'))}</span><button class="btn sm white" type="button">${icon('refresh')} ${esc(t('reloadApp'))}</button>`;
-  bar.querySelector('button').onclick = () => { bar.dataset.clicked = '1'; if (pendingWorker) pendingWorker.postMessage('SKIP_WAITING'); else reloadForUpdate(); };
-  document.body.appendChild(bar);
-}
-/** A new version finished downloading: switch now if the user is free, otherwise offer a Reload button. */
+/* updates install by themselves: never while a form is open or you are typing, so nothing is lost */
+let updWait = 0;
+function whenFree(fn) { clearTimeout(updWait); if (isBusy()) { updWait = setTimeout(() => whenFree(fn), 3000); return; } fn(); }
 function promote(worker) {
   pendingWorker = worker;
-  if (isBusy()) { showUpdateBar(); return; }
-  toast(`✨ ${t('newVersion')} — ${t('reloadApp').toLowerCase()}…`);
-  setTimeout(() => worker.postMessage('SKIP_WAITING'), 900);
+  whenFree(() => { toast(`✨ ${t('newVersion')} — ${t('reloadApp').toLowerCase()}…`); setTimeout(() => worker.postMessage('SKIP_WAITING'), 900); });
 }
-function applyUpdate() { // the new version is now in control
-  if (isBusy() && !document.getElementById('updateBar')?.dataset.clicked) { pendingWorker = null; showUpdateBar(); return; }
-  reloadForUpdate();
+function applyUpdate() { whenFree(reloadForUpdate); } // the new version is now in control
+/* what changed: shown once after each update */
+const WN = {
+  '2.9.4': { en: ['Updates now install by themselves. After each update, this note shows what changed.'], hi: ['अब अपडेट अपने-आप लग जाते हैं। हर अपडेट के बाद यहाँ दिखेगा कि क्या बदला।'] },
+  '2.9.3': { en: ['Copyright notice added: © Pranshu Layek. All rights reserved.'], hi: ['कॉपीराइट सूचना जोड़ी गई: © Pranshu Layek. All rights reserved.'] },
+};
+const verGt = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+function whatsNew() {
+  let seen = ''; try { seen = localStorage.getItem('fmp.seenVer') || ''; localStorage.setItem('fmp.seenVer', APP_VERSION); } catch { return; }
+  let fresh = false; try { fresh = !!sessionStorage.getItem('fmp.justUpdated'); sessionStorage.removeItem('fmp.justUpdated'); } catch { /* */ }
+  if (!(seen ? verGt(APP_VERSION, seen) : fresh)) return;
+  const hi = getLang() === 'hi', list = Object.keys(WN).filter((v) => (!seen || verGt(v, seen)) && !verGt(v, APP_VERSION)).sort((a, b) => (verGt(a, b) ? -1 : 1)).flatMap((v) => WN[v][hi ? 'hi' : 'en']).slice(0, 8);
+  if (!list.length) return;
+  const show = () => { if (document.querySelector('.modal-bg')) { setTimeout(show, 1500); return; }
+    modal({ title: `✨ ${hi ? 'अपडेट हो गया' : 'Updated to'} v${APP_VERSION}`, body: `<ul class="wn-list">${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`, foot: '<button type="button" class="btn primary" data-close>OK</button>' }); };
+  setTimeout(show, 900);
 }
 export async function checkForUpdate() {
   const reg = S.swReg || (await navigator.serviceWorker?.getRegistration());
@@ -462,7 +468,7 @@ async function boot() {
   watchScrollers();
   startSync();
   if (signInNote) { setTimeout(() => { toast(...signInNote); document.getElementById('syncCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 500); }
-  try { if (sessionStorage.getItem('fmp.justUpdated')) { sessionStorage.removeItem('fmp.justUpdated'); setTimeout(() => toast(`${t('updated')} · v${APP_VERSION} ✨`, 'good'), 600); } } catch { /* */ }
+  whatsNew();
   S.today = isoDate();
   // Midnight rollover: refresh "today" figures if the app stays open
   setInterval(() => { if (isoDate() !== S.today) { S.today = isoDate(); renderView(false); } }, 60000);
