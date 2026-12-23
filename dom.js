@@ -57,6 +57,77 @@ export function toast(msg, kind = '', opts = {}) {
   setTimeout(hide, opts.ms || (opts.action ? 7000 : kind === 'bad' ? 6000 : 3200));
 }
 
+/* Swipe a bottom sheet down (or a side menu left) to close it. It follows the finger, springs back if the swipe is short,
+   and never starts while the content is scrolled, while text is being selected, or from a slider or drawing area. */
+export function swipeClose(panel, o) {
+  var g = null, left = !!o.left, ax = left ? 'X' : 'Y';
+  function move(d) { panel.style.transform = 'translate' + ax + '(' + (left ? -d : d) + 'px)'; }
+  function scrolled(n) { for (; n && n !== panel.parentNode; n = n.parentNode) if (n.scrollTop > 0) return true; return false; }
+  function size() { return (left ? panel.offsetWidth : panel.offsetHeight) || 1; }
+  panel.addEventListener('touchstart', function (e) {
+    if (g && g.on) { back(); return; }
+    g = null;
+    if (e.touches.length !== 1 || (o.on && !o.on())) return;
+    var n = e.target, t = e.touches[0], ed = /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName);
+    if ((ed && n === document.activeElement) || n.type === 'range' || (n.closest && n.closest('canvas,video,[data-noswipe]'))) return;
+    var head = !!(o.head && n.closest && n.closest(o.head));
+    if (!head && o.locked && o.locked()) return;
+    g = { x: t.clientX, y: t.clientY, n: n, head: head, on: false, s: 0, d: 0, v: 0, p: 0, t: e.timeStamp };
+  }, { passive: true });
+  panel.addEventListener('touchmove', function (e) {
+    if (!g) return;
+    if (e.touches.length !== 1) { if (g.on) back(); g = null; return; }
+    var t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y, d = left ? -dx : dy, c = Math.abs(left ? dy : dx);
+    if (!g.on) {
+      if (Math.abs(d) < 3 && c < 3) return;
+      if (d <= 0 || c > d || !e.cancelable || (!left && !g.head && scrolled(g.n))) { g = null; return; }
+      g.on = true; g.s = d; panel.style.animation = 'none'; panel.style.transition = 'none'; panel.style.willChange = 'transform';
+    }
+    e.preventDefault();
+    var q = Math.max(0, d - g.s), dt = e.timeStamp - g.t;
+    if (dt > 0) g.v = 0.6 * (q - g.p) / dt + 0.4 * g.v;
+    g.p = g.d = q; g.t = e.timeStamp; move(q); if (o.fade) o.fade(Math.min(1, q / size()));
+  }, { passive: false });
+  function end(e) {
+    if (!g || !g.on) { g = null; return; }
+    var d = g.d, v = e.timeStamp - g.t > 90 ? 0 : g.v, h = size();
+    if (e.type === 'touchend' && v > -0.1 && (d > Math.min(h * 0.33, 170) || (v > 0.45 && d > 18))) {
+      g = null;
+      var ms = Math.round(Math.max(130, Math.min(260, (h - d) / Math.max(v, 1.6))));
+      var ae = document.activeElement; if (ae && panel.contains(ae) && ae.blur) ae.blur();
+      panel.style.transition = 'transform ' + ms + 'ms cubic-bezier(.3,.6,.4,1)'; panel.style.pointerEvents = 'none'; move(h + 24);
+      if (o.fade) o.fade(1, ms);
+      setTimeout(function () { o.close(); }, ms);
+    } else back();
+  }
+  function back() {
+    g = null; panel.style.transition = 'transform 240ms cubic-bezier(.2,.9,.3,1)'; move(0); if (o.fade) o.fade(0, 240);
+    setTimeout(function () { if (!g && panel.style.pointerEvents !== 'none') { panel.style.transition = panel.style.transform = panel.style.willChange = ''; } }, 260);
+  }
+  panel.addEventListener('touchend', end); panel.addEventListener('touchcancel', end);
+}
+
+/* Phone "Back" closes the open sheet or menu first, instead of changing the page behind it. */
+let backGuard = false, guardHash = '';
+export function guardBack() { if (!backGuard) { backGuard = true; guardHash = location.hash; try { history.pushState({ fmpSheet: 1 }, ''); } catch { backGuard = false; } } }
+addEventListener('hashchange', () => { backGuard = Boolean(history.state?.fmpSheet); guardHash = location.hash; });
+addEventListener('popstate', (e) => {
+  if (backGuard && location.hash === guardHash) {
+    backGuard = false;
+    const open = [...document.querySelectorAll('.modal-bg:not(.closing), .drawer-bg:not(.closing)')];
+    if (open.length) { open.pop().dispatchEvent(new Event('sheet-close')); if (open.length) guardBack(); } else history.back();
+  } else { backGuard = Boolean(e.state?.fmpSheet); guardHash = location.hash; }
+});
+/* Link each visible label to its box: tapping the label opens the box, and screen readers read its name. */
+let labelN = 0;
+export function linkLabels(root) {
+  root.querySelectorAll('.field > label:not([for])').forEach((l) => {
+    if (l.querySelector('input,select,textarea')) return;
+    const c = l.parentNode.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]),select,textarea');
+    if (!c) return; if (!c.id) c.id = `fld${++labelN}`; l.htmlFor = c.id;
+  });
+}
+
 /** Opens a modal; returns {el, close}. `onSubmit(form)` may throw to show an inline error. */
 export function modal({ title, body, foot = '', wide = false, onSubmit, submitLabel = t('save'), onOpen }) {
   const bg = document.createElement('div');
@@ -70,11 +141,21 @@ export function modal({ title, body, foot = '', wide = false, onSubmit, submitLa
   let closed = false;
   const close = () => {
     if (closed) return; closed = true; document.removeEventListener('keydown', onKey);
-    bg.classList.add('closing'); setTimeout(() => bg.remove(), 190);
+    if (!swiped) form.style.animation = '';
+    bg.classList.add('closing'); setTimeout(() => bg.remove(), swiped ? 0 : 190);
   };
+  let swiped = false, typed = false;
+  form.addEventListener('input', () => { typed = true; });
+  swipeClose(form, {
+    head: '.grabber,.modal-head', on: () => getComputedStyle(form.querySelector('.grabber')).display !== 'none',
+    locked: () => typed, // something is typed: only the top bar closes it, so a scroll never loses the entry
+    close: () => { swiped = true; close(); },
+    fade: (p, ms) => { bg.style.transition = ms ? `background-color ${ms}ms` : 'none'; bg.style.backgroundColor = `rgba(8,12,24,${(0.5 * (1 - p)).toFixed(3)})`; },
+  });
+  bg.addEventListener('sheet-close', () => close()); guardBack();
   const onKey = (e) => { if (e.key === 'Escape' && [...document.querySelectorAll('.modal-bg')].pop() === bg) close(); };
   document.addEventListener('keydown', onKey);
-  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')?.closest('.modal-bg') === bg) close(); });
+  bg.addEventListener('click', (e) => { if ((e.target === bg && !typed) || e.target.closest('[data-close]')?.closest('.modal-bg') === bg) close(); });
   let busy = false;
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -86,7 +167,7 @@ export function modal({ title, body, foot = '', wide = false, onSubmit, submitLa
     } finally { busy = false; btn.disabled = false; }
   });
   fx.open();
-  onOpen?.(form, close);
+  onOpen?.(form, close); linkLabels(form);
   // Autofocus only on PCs (no surprise keyboard on phones) and never steal focus from a field the user already picked.
   if (!matchMedia('(pointer: coarse)').matches) {
     requestAnimationFrame(() => { if (!form.contains(document.activeElement)) form.querySelector('input:not([type=hidden]):not([readonly]),select,textarea')?.focus({ preventScroll: true }); });

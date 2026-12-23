@@ -125,7 +125,7 @@ export function statementModal(ctx, who) {
       <h3 style="margin:14px 0 6px">📒 ${t('allEntries')}</h3>
       <div class="table-wrap" style="max-height:340px;overflow:auto"><table><thead><tr><th>${t('date')}</th><th>Details</th><th class="num">${esc(m.cols[0])}</th><th class="num">${esc(m.cols[1])}</th><th class="num">Balance</th></tr></thead><tbody>
         ${m.rows.slice().reverse().map((r) => `<tr><td>${esc(r.date)}</td><td class="small">${esc(r.desc)}</td><td class="num">${r.debit ? money(r.debit) : ''}</td><td class="num" style="color:var(--good)">${r.credit ? money(r.credit) : ''}</td><td class="num"><b>${money(r.balance)}</b></td></tr>`).join('')}</tbody></table></div>
-      <div class="btn-row" style="margin-top:14px">${m.partyPhone ? `<button type="button" class="btn primary" data-a="wa">💬 ${t('whatsapp')}</button>` : ''}<button type="button" class="btn" data-a="share">${icon('share')} ${t('share')}</button>
+      <div class="btn-row" style="margin-top:14px">${m.partyPhone ? `<button type="button" class="btn primary" data-a="wa">💬 ${t('whatsapp')}</button>` : ''}<button type="button" class="btn" data-a="share">${icon('share')} ${t('shareBtn')}</button>
         <button type="button" class="btn" data-a="pdf">${icon('download')} PDF</button><button type="button" class="btn" data-a="png">${icon('download')} Image</button></div>
       <p class="hint">Share the PDF or image on WhatsApp so the person sees every date, item, payment and the balance.</p>`,
   });

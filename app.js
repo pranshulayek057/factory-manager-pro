@@ -3,14 +3,14 @@ import { LocalStore, COLLECTIONS, NS } from './db.js';
 import { Repo } from './repo.js';
 import { debounce, esc, isoDate } from './util.js';
 import { t, setLang, getLang } from './i18n.js';
-import { icon, $, toast, destroyCharts, modal, countUp, watchScrollers } from './dom.js';
+import { icon, $, toast, destroyCharts, modal, countUp, watchScrollers, swipeClose, guardBack, linkLabels } from './dom.js';
 import { Sync } from './sync.js';
 import { isSignInReturn, finishGoogleSignIn } from './gcloud.js';
 import { installGlobalFeedback, fx, prefs } from './feedback.js';
 import { Lock, showLockScreen } from './lock.js';
 import { buildFx, fillHeroFx, wireFx, FESTS } from './fest.js';
 
-export const APP_VERSION = '2.9.4';
+export const APP_VERSION = '2.10.0';
 import { VIEWS } from './views.js';
 import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
@@ -25,12 +25,12 @@ export const store = new LocalStore();
 export const S = { ns: NS, repo: null, deviceId: '', data: {}, settings: null, workerMap: {}, ui: {} };
 
 const NAV = [
-  ['main', [['overview', 'home'], ['dues', 'clock'], ['attendance', 'calendar'], ['production', 'box'], ['payments', 'wallet']]],
+  ['main', [['overview', 'home'], ['dues', 'clock'], ['attendance', 'calendar'], ['production', 'box'], ['payments', 'wallet'], ['salary', 'rupee']]],
   ['trade', [['sales', 'bag'], ['inventory', 'layers']]],
   ['money', [['expenseLedger', 'ledger'], ['factoryExpenses', 'receipt'], ['personalExpenses', 'user'], ['myMoney', 'swap'], ['reports', 'book']]],
   ['manage', [['workers', 'users'], ['settings', 'gear']]],
 ];
-const ROUTES = { overview: 'overview', workers: 'workers', attendance: 'attendance', production: 'production', payments: 'payments', factoryExpenses: 'expenses', personalExpenses: 'personal', reports: 'reports', settings: 'settings', sales: 'sales', myMoney: 'mymoney', inventory: 'inventory', expenseLedger: 'ledger', dues: 'dues' };
+const ROUTES = { overview: 'overview', workers: 'workers', attendance: 'attendance', production: 'production', payments: 'payments', salary: 'salary', factoryExpenses: 'expenses', personalExpenses: 'personal', reports: 'reports', settings: 'settings', sales: 'sales', myMoney: 'mymoney', inventory: 'inventory', expenseLedger: 'ledger', dues: 'dues' };
 const route = () => { const r = (location.hash || '#/overview').slice(2).split('?')[0]; return Object.keys(ROUTES).find((k) => ROUTES[k] === r) || 'overview'; };
 const ls = { get: (k, d = null) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
 
@@ -269,10 +269,14 @@ function bindShell(root) {
 function openDrawer() {
   const bg = document.createElement('div'); bg.className = 'drawer-bg';
   bg.innerHTML = sidebarHtml(route());
-  const close = () => { bg.classList.add('closing'); setTimeout(() => bg.remove(), 200); };
+  let gone = false;
+  const close = (swiped) => { if (gone) return; gone = true; if (swiped !== true) side.style.animation = ''; bg.classList.add('closing'); setTimeout(() => bg.remove(), swiped === true ? 0 : 200); };
+  const side = bg.querySelector('.sidebar');
+  swipeClose(side, { left: true, close: () => close(true), fade: (p, ms) => { bg.style.transition = ms ? `background-color ${ms}ms` : 'none'; bg.style.backgroundColor = `rgba(8,12,24,${(0.5 * (1 - p)).toFixed(3)})`; } });
+  bg.addEventListener('sheet-close', close);
   bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('a')) close(); });
   bg.querySelector('.collapse-btn')?.remove();
-  document.body.appendChild(bg);
+  document.body.appendChild(bg); guardBack();
   bindShell(bg); renderStatus();
   bg.querySelector('.nav a.active')?.focus();
 }
@@ -280,8 +284,8 @@ function openDrawer() {
 function openQuickAdd() {
   const ctxObj = ctx();
   const items = [
-    ['sale', 'bag', `🛍️ ${t('newSale')}`], ['recv', 'cash', `💰 ${t('receivePayment')}`], ['pur', 'truck', `🚚 ${t('addPurchase')}`], ['use', 'layers', `⚙️ ${t('used')}`],
-    ['att', 'calendar', t('markAttendance')], ['prod', 'box', t('addProduction')], ['pay', 'wallet', t('recordPayment')],
+    ['sale', 'bag', t('newSale')], ['recv', 'cash', t('receivePayment')], ['pur', 'truck', t('addPurchase')], ['use', 'layers', t('used')],
+    ['att', 'calendar', t('markAttendance')], ['prod', 'box', t('addProduction')], ['pay', 'wallet', t('recordPayment')], ['sal', 'rupee', t('salMenu')],
     ['exp', 'receipt', `${t('addExpense')} · ${t('factoryExpenses')}`], ['pers', 'user', t('addPersonal')], ['wrk', 'users', t('addWorker')],
   ];
   $('#fab')?.classList.add('open');
@@ -298,6 +302,7 @@ function openQuickAdd() {
       if (k === 'use') stockMoveForm(ctxObj, '', 'used');
       if (k === 'att') location.hash = '#/attendance';
       if (k === 'prod') productionForm(ctxObj);
+      if (k === 'sal') location.hash = '#/salary';
       if (k === 'pay') paymentForm(ctxObj);
       if (k === 'exp') expenseForm(ctxObj);
       if (k === 'pers') personalForm(ctxObj);
@@ -309,7 +314,7 @@ function openQuickAdd() {
 const ctx = () => ({ S, store, t, fx, prefs, APP_VERSION, openLook: () => openLookPanel(), lockApp: () => lockApp(), refreshLock: () => refreshLockState(), checkForUpdate: () => checkForUpdate(), sync: S.sync, refreshShell: async () => { await loadData(); renderShell(); renderView(false); }, rerender: () => renderView(false), reload: async () => { await loadData(); renderView(false); }, theme, doInstall, canInstall, backupInfo, markBackedUp });
 
 const CRUMB = { overview: () => new Date().toLocaleDateString(getLang() === 'hi' ? 'hi-IN' : 'en-IN', innerWidth < 600 ? { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) };
-const ORDER = ['overview', 'dues', 'attendance', 'production', 'payments', 'sales', 'inventory', 'expenseLedger', 'myMoney', 'factoryExpenses', 'personalExpenses', 'reports', 'workers', 'settings'];
+const ORDER = ['overview', 'dues', 'attendance', 'production', 'payments', 'salary', 'sales', 'inventory', 'expenseLedger', 'myMoney', 'factoryExpenses', 'personalExpenses', 'reports', 'workers', 'settings'];
 let lastRoute = null;
 export function renderView(animate = true) {
   if (!S.repo) return;
@@ -333,6 +338,7 @@ export function renderView(animate = true) {
   fillHeroFx(v); renderFestBar();
   document.documentElement.classList.toggle('fmp-heavy', v.querySelectorAll('tr, .ledger-row, .att-row, .list-row, .bin-item').length > 150);
   if (keep) { const el = v.querySelector(`[data-f="${keep.f}"]`); if (el) { el.focus({ preventScroll: true }); try { if (keep.s !== null && keep.s !== undefined) el.setSelectionRange(keep.s, keep.e); } catch { /* date/select */ } } }
+  linkLabels(v);
   if (animate) {
     v.classList.remove('view-enter', 'from-right', 'from-left'); void v.offsetWidth; v.classList.add('view-enter'); if (dir) v.classList.add(dir);
     countUp(v);
@@ -391,6 +397,8 @@ function promote(worker) {
 function applyUpdate() { whenFree(reloadForUpdate); } // the new version is now in control
 /* what changed: shown once after each update */
 const WN = {
+  '2.10.0': { en: ['New Salary section: see month by month what each worker earned, what was given and what is left to pay.', 'Salary slip as PDF, PNG or JPG. Print it or send it on WhatsApp. All slips of a month can be saved in one PDF.', 'Workers with a fixed monthly salary: enter the amount once in the worker form. Bonus and deduction are in the same payment form.', 'Every salary paid is added to Factory Expenses by itself.'], hi: ['नया वेतन सेक्शन: हर महीने देखें कि किस कारीगर की कितनी कमाई हुई, कितना दिया और कितना बाकी है।', 'वेतन पर्ची PDF, PNG या JPG में। प्रिंट करें या WhatsApp पर भेजें। महीने की सभी पर्चियाँ एक PDF में भी मिलती हैं।', 'तय मासिक वेतन वाले कारीगर: राशि एक बार कारीगर के फ़ॉर्म में भरें। बोनस और कटौती भुगतान के उसी फ़ॉर्म में हैं।', 'दिया गया हर वेतन अपने-आप फैक्ट्री खर्च में जुड़ता है।'] },
+  '2.9.5': { en: ['Swipe down to close: Quick add, Look & feel and every form now follow your finger and slide away smoothly. Swipe left to close the side menu.', 'The phone Back button now closes the open form or menu first.', 'An entry you are typing is no longer lost if you tap outside the form by mistake.', 'Tap a label (for example Amount) to go straight to its box.'], hi: ['नीचे स्वाइप करके बंद करें: Quick add, Look & feel और हर फ़ॉर्म अब उंगली के साथ आसानी से नीचे चला जाता है। साइड मेन्यू बाईं ओर स्वाइप करके बंद करें।', 'फ़ोन का Back बटन अब पहले खुला फ़ॉर्म या मेन्यू बंद करता है।', 'भरते समय ग़लती से फ़ॉर्म के बाहर टैप होने पर अब एंट्री नहीं हटेगी।', 'किसी लेबल (जैसे राशि) पर टैप करें, सीधे उसके बॉक्स में पहुँच जाएँगे।'] },
   '2.9.4': { en: ['Updates now install by themselves. After each update, this note shows what changed.'], hi: ['अब अपडेट अपने-आप लग जाते हैं। हर अपडेट के बाद यहाँ दिखेगा कि क्या बदला।'] },
   '2.9.3': { en: ['Copyright notice added: © Pranshu Layek. All rights reserved.'], hi: ['कॉपीराइट सूचना जोड़ी गई: © Pranshu Layek. All rights reserved.'] },
 };

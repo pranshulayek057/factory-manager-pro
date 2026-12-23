@@ -309,7 +309,7 @@ export async function billModal(ctx, saleId) {
       <h3 style="margin:16px 0 6px">${t('paymentsReceived')}</h3>
       ${x.receipts.length ? `<div class="mini-list">${x.receipts.map((r) => `<div class="row"><span class="l-ico" style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--good-soft)">💰</span><div style="flex:1;min-width:0"><b>${money(r.amountPaise)}</b><div class="small muted">${r.date} · ${esc(r.mode)} ${walletBadge(r)}</div></div><button type="button" class="btn sm icon del" data-delr="${r.id}" aria-label="${t('delete')}" title="${t('delete')}">${icon('trash')}</button></div>`).join('')}</div>` : `<p class="muted small">No money received yet.</p>`}
       <div class="btn-row" style="margin-top:16px">${x.due > 0 ? `<button type="button" class="btn primary" data-act="recv">💰 ${t('receivePayment')}</button>` : ''}
-        <button type="button" class="btn" data-act="wa">💬 ${t('whatsapp')}</button><button type="button" class="btn" data-act="share">${icon('share')} ${t('share')}</button>
+        <button type="button" class="btn" data-act="wa">💬 ${t('whatsapp')}</button><button type="button" class="btn" data-act="share">${icon('share')} ${t('shareBtn')}</button>
         <button type="button" class="btn" data-act="pdf">${icon('download')} PDF</button><button type="button" class="btn" data-act="png">${icon('download')} Image</button>
         <button type="button" class="btn" data-act="stmt">📄 ${t('statement')}</button>
         <div class="spacer"></div><button type="button" class="btn" data-act="edit">${icon('edit')} ${t('edit')}</button><button type="button" class="btn danger" data-act="del">${icon('trash')} ${t('delete')}</button></div>`,

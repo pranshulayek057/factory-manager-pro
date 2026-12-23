@@ -288,7 +288,7 @@ input::file-selector-button { font: inherit; font-weight: 600; border: 0; border
 .modal.wide { width: min(980px, 100%); }
 .modal-head { display: flex; align-items: center; gap: 8px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
 .modal-head h2 { flex: 1; font-size: 1.1rem; }
-.modal-body { padding: 20px; overflow-y: auto; flex: 1; }
+.modal-body { padding: 20px; overflow-y: auto; flex: 1; overscroll-behavior: contain; }
 .modal-body .err { margin-top: 12px; }
 .modal-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 14px 20px; border-top: 1px solid var(--line); flex-wrap: wrap; background: var(--surface-2); }
 .modal-bg.closing { animation: fadeOut .18s ease both; }
@@ -365,7 +365,9 @@ input::file-selector-button { font: inherit; font-weight: 600; border: 0; border
   .modal-bg { align-items: flex-end; padding: 0; }
   .modal, .modal.wide { width: 100%; max-height: 92dvh; border-radius: 24px 24px 0 0; animation: sheetIn .3s var(--ease) both; border-bottom: 0; }
   .modal-bg.closing .modal { animation: sheetOut .22s ease both; }
-  .grabber { display: block; width: 40px; height: 5px; border-radius: 9px; background: var(--line-2); margin: 8px auto -4px; flex: none; }
+  .grabber { display: grid; place-items: center; width: 100%; height: 22px; margin-bottom: -10px; flex: none; position: relative; z-index: 1; }
+  .grabber::after { content: ""; width: 40px; height: 5px; border-radius: 9px; background: var(--line-2); }
+  .grabber, .modal-head { touch-action: none; }
   .modal-foot { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
   .toasts { bottom: calc(var(--bottomnav) + 18px + env(safe-area-inset-bottom)); }
   .hide-mobile { display: none !important; }
@@ -1150,3 +1152,18 @@ body { background: linear-gradient(180deg, var(--herotop) 0, var(--bg) 420px) no
 .legal-c{opacity:.7;font-size:12.5px;margin-top:10px}
 
 .wn-list{margin:0;padding-left:20px;line-height:1.6}
+
+/* salary */
+.sal-month { display: flex; gap: 6px; align-items: center; } .sal-month input { min-width: 0; flex: 1; } .sal-month .btn { font-size: 1.3rem; line-height: 1; }
+.sal-act { flex-wrap: nowrap; } .only-mobile { display: none; }
+.sal-box { border: 1px solid var(--line); background: var(--surface-2); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; } .sal-box h3 { margin: 0 0 6px; }
+.sal-line { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--line); font-variant-numeric: tabular-nums; } .sal-line small { color: var(--ink-3); }
+.sal-line b { white-space: nowrap; } .sal-line.tot { border: 0; padding-top: 10px; font-size: 1.12rem; font-weight: 750; } 
+@media (max-width: 900px) { .only-mobile { display: block; margin-top: 4px; } }
+@media (min-width: 561px) { .toolbar .sal-mf { flex: 0 0 290px; } }
+@media (max-width: 560px) {
+  .sal-table thead { display: none; } .sal-table table, .sal-table tbody { display: block; }
+  .sal-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); } .sal-table tr:last-child { border-bottom: 0; }
+  .sal-table td { border: 0; padding: 4px 0; } .sal-table td:last-child { grid-column: 1 / -1; } .sal-act .btn { flex: 1; min-height: 42px; }
+}
+@media (max-width: 900px) { body:has(.modal-bg) .toasts { bottom: auto; top: calc(10px + env(safe-area-inset-top)); } }

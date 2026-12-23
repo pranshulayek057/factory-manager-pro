@@ -1,5 +1,9 @@
 # QA Test Report — Factory Manager Pro v2.8 (on-device, optional encrypted sync)
 
+**v2.10.0 (24 Dec 2026):** Salary section and slips: 56 checks passed in Chrome at 390 px and 1366 px (piece-rate and monthly salary, bonus, deduction, part payment, advance, double tap, previous month, delete and restore, balance carried to the next month, linked factory expense total, PDF / PNG / JPG files, Hindi). Not tested on physical phones or printers.
+
+**v2.9.5 (23 Dec 2026):** swipe to close, Back button, typed-entry protection and label links checked with real touch events in Chrome at 390 px, and forms on a 1366 px screen in light and dark. All 14 pages open at phone width with no script errors, missing files or sideways scroll. Not tested on physical phones.
+
 Run on 14 Dec 2026 in a Linux cloud workspace: Node 22 and headless Google Chrome via Playwright. Two suites:
 - `tests/core.test.mjs` (Node, real IndexedDB behaviour via `fake-indexeddb`): 44/44 passed. Adds Google/Firebase sync (two devices with the same account merging both ways, simultaneous saves rejected and retried, unchanged cloud copy not re-downloaded, encrypted storage, other accounts walled off, silent token refresh, revoked sign-in reported), automatic daily backups with 7-daily + 8-weekly retention, restore with later entries moved to the Recycle bin, multi-item production with remembered rates (atomic), pay-for-chosen-work vs other-amount allocation, and device sync (two devices merging both ways, edits, deletes, permanent-delete tombstones, encrypted cloud copy, wrong password, different owners never mixing, erase disconnects) against a simulated GitHub gist API.
 - `tests/e2e_qa.py` (Chrome against the real app over HTTP, with service worker): 44/44 checks passed.

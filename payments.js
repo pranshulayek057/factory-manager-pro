@@ -18,6 +18,9 @@ export function render(v, ctx) {
 const addBtn = () => `<div class="spacer"></div><button class="btn primary" id="addPay">${icon('plus')} ${t('recordPayment')}</button>`;
 const bindAdd = (root, ctx, workerId) => root.querySelector('#addPay')?.addEventListener('click', () => paymentForm(ctx, { workerId }));
 
+/** Payment · Salary 2026-12 */
+const salTag = (p) => (p.salaryMonth ? ` <span class="badge info">👷 ${t({ base: 'salMonthly', bonus: 'salBonus', deduction: 'salDeduct' }[p.salaryKind] || 'salary')} ${esc(p.salaryMonth)}</span>` : '');
+
 function accounts(body, ctx, st, tools) {
   const { S } = ctx;
   tools.innerHTML = `<div class="field" style="flex:1 1 220px"><label>${t('search')}</label><input type="search" data-f="q" value="${esc(st.q || '')}"></div>${addBtn()}`;
@@ -64,7 +67,7 @@ function history(body, ctx, st, tools) {
   body.innerHTML = `<div class="btn-row" style="margin-bottom:10px"><div class="spacer"></div>${csvButton('ph')}</div>
     ${list.length ? `<div class="table-wrap"><table><thead><tr><th>${t('date')}</th><th>${t('receipt')}</th><th>${t('worker')}</th><th>${t('type')}</th><th>${t('mode')}</th><th class="num">${t('amount')}</th><th></th></tr></thead><tbody>
     ${list.map((p) => `<tr class="${p.status === 'reversed' ? 'is-void' : ''}"><td>${p.date}</td><td class="small" style="font-family:var(--mono)">${esc(p.receiptNo)}</td><td>${esc(nameOf(S, p.workerId))}</td>
-      <td>${t(p.type)}${p.forWork?.length ? `<div class="small muted">🧺 ${esc(p.forWork.map((l) => `${l.category} × ${l.qty}`).join(', '))}</div>` : ''}${p.status === 'reversed' ? ` <span class="badge bad" title="${esc(p.reversal?.reason)}">${t('reversed')}</span>` : ''}${p.history?.length ? ' <span class="badge warn">edited</span>' : ''}</td><td>${modeBadge(p.mode)}${p.type !== 'adjustment' ? ` ${walletBadge(p)}` : ''}</td><td class="num"><b>${money(p.amountPaise)}</b></td>
+      <td>${t(p.type)}${salTag(p)}${p.forWork?.length ? `<div class="small muted">🧺 ${esc(p.forWork.map((l) => `${l.category} × ${l.qty}`).join(', '))}</div>` : ''}${p.status === 'reversed' ? ` <span class="badge bad" title="${esc(p.reversal?.reason)}">${t('reversed')}</span>` : ''}${p.history?.length ? ' <span class="badge warn">edited</span>' : ''}</td><td>${modeBadge(p.mode)}${p.type !== 'adjustment' ? ` ${walletBadge(p)}` : ''}</td><td class="num"><b>${money(p.amountPaise)}</b></td>
       <td><div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm" data-rcpt="${p.id}" aria-label="${t('receipt')}">${icon('receipt')}</button>${p.status !== 'reversed' ? `<button class="btn sm" data-editp="${p.id}" aria-label="${t('edit')}">${icon('edit')}</button><button class="btn sm danger" data-rev="${p.id}" aria-label="${t('reverse')}" title="${t('reverse')}">${icon('undo')}</button>` : ''}<button class="btn sm icon del" data-delpay="${p.id}" aria-label="${t('deletePayment')}" title="${t('deletePayment')}">${icon('trash')}</button></div></td></tr>`).join('')}
     </tbody></table></div>` : emptyState('No payments in this range')}`;
   bindRowActions(body, ctx);
@@ -102,7 +105,7 @@ function ledger(body, ctx, st, tools) {
   body.innerHTML = `<div class="kpis">${kpi(t('totalEarned'), money(s.earned), s.adjustments ? `incl. adjustments ${money(s.adjustments)}` : '')}${kpi(t('paid'), money(s.paid))}${kpi(t('advances'), money(s.advances))}${kpi(t('remaining'), money(s.remaining), '', s.remaining > 0 ? 'warn' : 'good')}</div>
     <div class="btn-row" style="margin-bottom:10px"><div class="spacer"></div>${csvButton('led')}</div>
     ${rows.length ? `<div class="table-wrap"><table><thead><tr><th>${t('date')}</th><th>Particulars</th><th class="num">Earned (Cr)</th><th class="num">Paid (Dr)</th><th class="num">${t('balance')}</th><th></th></tr></thead><tbody>
-    ${rows.map((r) => `<tr><td>${r.date}</td><td>${r.kind === 'work' ? `${esc(r.ref.category)} · ${r.ref.qty} ${esc(r.ref.unit)} × ${money(r.ref.ratePaise)}` : `${t(r.kind)} · ${esc(r.ref.mode)} <span class="small muted">${esc(r.ref.receiptNo)}</span>`}</td>
+    ${rows.map((r) => `<tr><td>${r.date}</td><td>${r.kind === 'work' ? `${esc(r.ref.category)} · ${r.ref.qty} ${esc(r.ref.unit)} × ${money(r.ref.ratePaise)}` : `${t(r.kind)} · ${esc(r.ref.mode)}${salTag(r.ref)} <span class="small muted">${esc(r.ref.receiptNo)}</span>`}</td>
       <td class="num">${r.credit ? money(r.credit) : ''}</td><td class="num">${r.debit ? money(r.debit) : ''}</td><td class="num"><b>${money(r.balance)}</b></td>
       <td>${r.kind !== 'work' ? `<button class="btn sm" data-rcpt="${r.ref.id}" aria-label="${t('receipt')}">${icon('receipt')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : emptyState('No entries for this worker yet')}`;
   bindRowActions(body, ctx);
@@ -233,7 +236,7 @@ export async function receiptModal(ctx, p) {
     title: `${t('receipt')} · ${p.receiptNo}`,
     body: `<div style="text-align:center"><img class="receipt-preview" id="rcImg" alt="Receipt preview" style="width:100%;max-width:420px"></div>`,
     foot: `<button type="button" class="btn" data-a="pdf">${icon('download')} ${t('downloadPdf')}</button><button type="button" class="btn" data-a="png">${icon('download')} PNG</button><button type="button" class="btn" data-a="jpg">JPG</button>
-      <button type="button" class="btn" data-a="print">${icon('print')} ${t('print')}</button><button type="button" class="btn accent" data-a="wa">${t('whatsapp')}</button><button type="button" class="btn primary" data-a="share">${icon('share')} ${t('share')}</button>`,
+      <button type="button" class="btn" data-a="print">${icon('print')} ${t('print')}</button><button type="button" class="btn accent" data-a="wa">${t('whatsapp')}</button><button type="button" class="btn primary" data-a="share">${icon('share')} ${t('shareBtn')}</button>`,
   });
   const c = await receiptCanvas(m, 1.5); md.el.querySelector('#rcImg').src = c.toDataURL('image/png');
   md.el.querySelector('.modal-foot').addEventListener('click', async (e) => {

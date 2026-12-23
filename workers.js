@@ -21,7 +21,7 @@ export function render(v, ctx) {
     ${list.length ? `<div class="table-wrap"><table><thead><tr><th>${t('workerId')}</th><th>${t('name')}</th><th class="hide-mobile">${t('department')}</th><th class="hide-mobile">${t('rates')}</th><th class="num">${t('totalEarned')}</th><th class="num">${t('remaining')}</th><th>${t('status')}</th><th></th></tr></thead><tbody>
       ${list.map((w) => { const s = C.workerSummary(w.id, S.data.production, S.data.payments); return `<tr>
         <td><b>${esc(w.code)}</b></td><td><div class="person">${avatar(w.name, w.id)}<div style="min-width:0"><b>${esc(w.name)}</b><small>${esc(w.mobile || '—')}</small></div></div></td><td class="hide-mobile">${esc(w.department)}</td>
-        <td class="hide-mobile small">${(w.rates || []).map((r) => `${esc(r.category)}: <b>${money(r.ratePaise)}</b>/${esc(r.unit)}`).join('<br>') || '<span class="muted">—</span>'}</td>
+        <td class="hide-mobile small">${[...(w.monthlySalaryPaise ? [`${t('salMonthly')}: <b>${money(w.monthlySalaryPaise)}</b>`] : []), ...(w.rates || []).map((r) => `${esc(r.category)}: <b>${money(r.ratePaise)}</b>/${esc(r.unit)}`)].join('<br>') || '<span class="muted">—</span>'}</td>
         <td class="num">${money(s.earned)}</td><td class="num"><b>${money(s.remaining)}</b></td>
         <td>${w.active !== false ? `<span class="badge good">${t('active')}</span>` : `<span class="badge">${t('inactive')}</span>`}</td>
         <td><div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm" data-edit="${w.id}">${icon('edit')}<span class="hide-mobile">${t('edit')}</span></button><a class="btn sm" href="#/payments" data-ledger="${w.id}" title="${t('ledger')}">${icon('wallet')}</a><button class="btn sm icon del" data-delw="${w.id}" aria-label="${t('deleteWorker')} ${esc(w.name)}" title="${t('deleteWorker')}">${icon('trash')}</button></div></td></tr>`; }).join('')}
@@ -55,6 +55,8 @@ export function workerForm(ctx, w = null) {
       ${field(t('joiningDate') + ' *', `<input type="date" name="joiningDate" required value="${esc(w?.joiningDate || today())}">`)}
       ${field(t('department'), `<select name="department">${s.departments.map((d) => opt(d, d, w?.department)).join('')}</select>`)}
       ${field(t('status'), `<select name="active">${opt('1', t('active'), w?.active === false ? '0' : '1')}${opt('0', t('inactive'), w?.active === false ? '0' : '1')}</select>`)}
+      ${field(`${t('salMonthly')} (₹) · ${t('optional')}`, `<input name="msal" inputmode="decimal" placeholder="${esc(t('salMonthlyPh'))}" value="${w?.monthlySalaryPaise ? fromPaise(w.monthlySalaryPaise) : ''}">`)}
+      ${field(t('salFrom'), `<input type="month" name="msfrom" value="${esc(w?.salaryFrom || today().slice(0, 7))}">`)}
       ${field(t('address'), `<input name="address" value="${esc(w?.address || '')}">`, 'full')}
       <div class="full"><h3 style="margin:6px 0">${t('rates')}</h3><p class="hint">Changing a rate only affects future production entries — past entries keep the rate they were recorded with.</p>
         <div id="rates" class="stack">${(w?.rates?.length ? w.rates : [{}]).map(rateRow).join('')}</div>
@@ -76,7 +78,8 @@ export function workerForm(ctx, w = null) {
       const rates = [...f.querySelectorAll('[data-rate]')].map((r) => ({ category: r.querySelector('[name=rcat]').value, ratePaise: toPaise(r.querySelector('[name=rrate]').value || 0), unit: r.querySelector('[name=runit]').value })).filter((r) => r.category);
       const cats = rates.map((r) => r.category); if (new Set(cats).size !== cats.length) throw new Error('Each category can only have one rate');
       if (rates.some((r) => !Number.isFinite(r.ratePaise) || r.ratePaise < 0)) throw new Error('Enter valid rates');
-      await S.repo.saveWorker({ ...(w || {}), code: f.code.value, name: f.name.value, mobile: f.mobile.value, joiningDate: f.joiningDate.value, department: f.department.value, active: f.active.value === '1', address: f.address.value, notes: f.notes.value, rates });
+      const monthlySalaryPaise = toPaise(f.msal.value); if (!Number.isFinite(monthlySalaryPaise) || monthlySalaryPaise < 0) throw new Error('Enter a valid monthly salary');
+      await S.repo.saveWorker({ ...(w || {}), monthlySalaryPaise, salaryFrom: f.msfrom.value, code: f.code.value, name: f.name.value, mobile: f.mobile.value, joiningDate: f.joiningDate.value, department: f.department.value, active: f.active.value === '1', address: f.address.value, notes: f.notes.value, rates });
       toast(w ? 'Worker updated' : 'Worker added', 'good');
     },
   });

@@ -40,6 +40,12 @@ export const groupBy = (arr, keyFn) => arr.reduce((m, x) => { const k = keyFn(x)
  *  re-downloads are identical and two offline devices don't need a shared counter. */
 export const receiptNo = (dateIso, txnId) => `RCP-${dateIso.replace(/-/g, '')}-${txnId.replace(/-/g, '').slice(0, 4).toUpperCase()}`;
 
+/** Same text → same id on every device, so a month's salary can never be added twice by two phones. */
+export const detId = (text) => {
+  const h = [0x811c9dc5, 0x1b873593, 0x9e3779b9, 0x85ebca6b].map((seed) => { let x = seed; for (const ch of String(text)) { x ^= ch.codePointAt(0); x = Math.imul(x, 0x01000193) >>> 0; x ^= x >>> 13; } return (x >>> 0).toString(16).padStart(8, '0'); }).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+};
+
 export const clone = (o) => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
 
 export const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };

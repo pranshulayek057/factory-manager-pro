@@ -11,6 +11,7 @@ export function receiptModel(payment, worker, settings, { production = [] } = {}
   // What this money is for — printed so the worker has proof of exactly what was paid.
   const forWork = (payment.forWork || []).map((l) => ({ text: `${l.category} — ${q3(l.qty)} ${l.unit} x ${fmtINR(l.ratePaise)}`, amount: l.amountPaise }));
   const paidFor = forWork.length ? forWork
+    : payment.salaryMonth ? [{ text: { base: 'Monthly salary', bonus: 'Bonus', deduction: 'Deduction' }[payment.salaryKind] || 'Salary', amount: payment.amountPaise }].map((l) => ({ ...l, text: `${l.text} for ${new Date(`${payment.salaryMonth}-01T00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}${payment.salaryWhy ? ` (${payment.salaryWhy})` : ''}` }))
     : payment.type === 'advance' ? [{ text: 'Advance (to be adjusted against future work)', amount: payment.amountPaise }]
       : payment.type === 'adjustment' ? [{ text: payment.amountPaise >= 0 ? 'Bonus / addition to earnings' : 'Deduction from earnings', amount: payment.amountPaise }]
         : [{ text: 'Part payment towards total earnings (not for specific items)', amount: payment.amountPaise }];

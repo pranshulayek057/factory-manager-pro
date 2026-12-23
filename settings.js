@@ -298,7 +298,7 @@ async function syncCard(box, ctx) {
       pw.innerHTML = `<form id="gForm" class="form" autocomplete="off">
           <p class="full hint">${exists ? t('enterSyncPwExisting') : t('chooseSyncPwNew')}</p>
           <div class="field ${exists ? 'full' : ''}"><label>${t('syncPassword')}</label><input name="pw" type="password" autocomplete="${exists ? 'current-password' : 'new-password'}" minlength="6" required placeholder="${t('min6')}"></div>
-          ${exists ? '' : `<div class="field"><label>${t('syncPassword2')}</label><input name="pw2" type="password" autocomplete="new-password" minlength="6" required></div>`}
+          ${exists ? '' : `<div class="field"><label>${t('syncPassword2')}</label><input name="pw2" aria-label="Password again" type="password" autocomplete="new-password" minlength="6" required></div>`}
           <p class="hint full">${t('syncPwHint')}</p>
           <div class="btn-row full"><button class="btn primary" type="submit" id="gGo">🔄 ${t('connectSync')}</button></div>
           <p class="hint full err" id="gErr" hidden></p></form>`;
@@ -325,7 +325,7 @@ async function syncCard(box, ctx) {
         <form id="syncForm" class="form" autocomplete="off" style="margin-top:6px">
           <div class="field full"><label>${t('githubKey')}</label><input name="token" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_…" required></div>
           <div class="field"><label>${t('syncPassword')}</label><input name="pw" type="password" autocomplete="new-password" minlength="6" required placeholder="${t('min6')}"></div>
-          <div class="field"><label>${t('syncPassword2')}</label><input name="pw2" type="password" autocomplete="new-password" minlength="6" required></div>
+          <div class="field"><label>${t('syncPassword2')}</label><input name="pw2" aria-label="Password again" type="password" autocomplete="new-password" minlength="6" required></div>
           <p class="hint full">${t('syncPwHint')}</p>
           <div class="btn-row full"><button class="btn primary" type="submit" id="syncGo">🔄 ${t('connectSync')}</button></div>
           <p class="hint full err" id="syncErr" hidden></p>

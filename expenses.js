@@ -25,7 +25,7 @@ export function render(v, ctx) {
   const pocket = C.expenseStats(S.data.expenses_factory.filter(C.isOwner), opts).total;
   const body = v.querySelector('#eBody');
   const labour = stats.byCategory.find((c) => c.key === C.LABOUR_CATEGORY)?.total || 0;
-  body.innerHTML = `<div class="kpis">${kpi(t('cashBasis'), money(stats.total), `${stats.count} entries`, 'accent')}${kpi(C.LABOUR_CATEGORY, money(labour), 'from linked payments')}${kpi('Other expenses', money(stats.total - labour))}${walletOn() ? kpi('👤 ' + t('fromMyPocket'), money(st.wallet === 'factory' ? 0 : pocket), '', 'warn', 'pocket') : ''}
+  body.innerHTML = `<div class="kpis">${kpi(t('cashBasis'), money(stats.total), `${stats.count} entries`, 'accent')}${kpi(`👷 ${t('salKpi')}`, money(labour), t('salAuto'))}${kpi('Other expenses', money(stats.total - labour))}${walletOn() ? kpi('👤 ' + t('fromMyPocket'), money(st.wallet === 'factory' ? 0 : pocket), '', 'warn', 'pocket') : ''}
     ${stats.byMode.slice(0, 4).map((m) => kpi(m.key, money(m.total))).join('')}</div><div id="eInner"></div>`;
   const inner = body.querySelector('#eInner');
   if (st.tab === 'dash') {
@@ -45,7 +45,7 @@ export function render(v, ctx) {
   inner.innerHTML = `<div class="btn-row" style="margin-bottom:10px"><div class="spacer"></div>${csvButton('fe')}</div>${all.length ? `<div class="table-wrap"><table><thead><tr><th>${t('date')}</th><th>${t('category')}</th><th>${t('vendor')}</th><th>${t('mode')}</th><th class="num">${t('amount')}</th><th></th></tr></thead><tbody>
     ${all.map((e) => { const off = !C.activeExp(e); return `<tr class="${off ? 'is-void' : ''}"><td>${e.date}</td><td>${esc(e.category)}${e.linkedPaymentId ? ` <span class="badge info" title="${t('linked')}">linked</span>` : ''}${e.linkedPurchaseId ? ` <span class="badge warn" title="${t('linked')}">🚚 ${esc(e.itemName || 'stock')}</span>` : ''}${off ? ` <span class="badge bad">${esc(e.status)}</span>` : ''}</td>
       <td>${esc(e.vendor || e.workerName || '')}<div class="small muted">${esc(e.notes)}</div></td><td>${modeBadge(e.mode)} ${walletBadge(e)}</td><td class="num"><b>${money(e.amountPaise)}</b></td>
-      <td>${!off && !e.linkedPaymentId && !e.linkedPurchaseId ? `<div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm" data-edit="${e.id}" aria-label="${t('edit')}">${icon('edit')}</button><button class="btn sm icon del" data-dele="${e.id}" aria-label="${t('delete')}" title="${t('delete')}">${icon('trash')}</button></div>` : e.linkedPaymentId && !off ? `<a class="btn sm" href="#/payments" title="Change via the payment">${icon('wallet')}</a>` : e.linkedPurchaseId && !off ? `<button class="btn sm" data-pur="${e.linkedPurchaseId}" title="Change in Inventory">${icon('truck')}</button>` : ''}</td></tr>`; }).join('')}
+      <td>${!off && !e.linkedPaymentId && !e.linkedPurchaseId ? `<div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm" data-edit="${e.id}" aria-label="${t('edit')}">${icon('edit')}</button><button class="btn sm icon del" data-dele="${e.id}" aria-label="${t('delete')}" title="${t('delete')}">${icon('trash')}</button></div>` : e.linkedPaymentId && !off ? `<a class="btn sm" href="${S.data.payments.find((p) => p.id === e.linkedPaymentId)?.salaryMonth ? '#/salary' : '#/payments'}" title="Change via the payment" aria-label="${t('payments')}">${icon('wallet')}</a>` : e.linkedPurchaseId && !off ? `<button class="btn sm" data-pur="${e.linkedPurchaseId}" title="Change in Inventory">${icon('truck')}</button>` : ''}</td></tr>`; }).join('')}
     </tbody><tfoot><tr><td colspan="4">${t('total')} (active)</td><td class="num">${money(stats.total)}</td><td></td></tr></tfoot></table></div>` : emptyState('No expenses in this range')}`;
   inner.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => expenseForm(ctx, S.data.expenses_factory.find((e) => e.id === b.dataset.edit)));
   inner.querySelectorAll('[data-pur]').forEach((b) => b.onclick = () => purchaseModal(ctx, b.dataset.pur));
@@ -70,7 +70,7 @@ export function expenseForm(ctx, e = null) {
       ${walletField('paidFrom', e ? (e.paidFrom === 'owner' ? 'owner' : 'factory') : defaultWallet(S), 'pay')}
       ${field(t('vendor'), `<input name="vendor" value="${esc(e?.vendor || '')}">`, 'full')}
       ${field(t('notes'), `<textarea name="notes">${esc(e?.notes || '')}</textarea>`, 'full')}
-      <p class="hint full">Worker payments are added here automatically from the Payments screen — don’t enter them twice.</p></div>`,
+      <p class="hint full">Salary and worker payments are added here automatically from the Salary and Payments screens. Please do not enter them again.</p></div>`,
     onOpen: (f) => { bindWallet(f); f.querySelector('[data-newcat]').onclick = () => itemForm(ctx, 'fcats', null, (name) => { f.category.insertAdjacentHTML('beforeend', opt(name, name)); f.category.value = name; }); },
     onSubmit: async (f) => {
       const amountPaise = toPaise(f.amount.value); if (!Number.isFinite(amountPaise)) throw new Error('Enter a valid amount');

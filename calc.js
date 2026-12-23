@@ -104,6 +104,41 @@ export function attendanceSummary(attendance, statuses, { from, to, workerId } =
   return { list, count, presentDays, perWorker };
 }
 
+// ---------- salary (month-wise) ----------
+/** The salary month a payment belongs to: chosen on the Salary screen, otherwise the month of its date. */
+export const salaryMonthOf = (p) => p.salaryMonth || String(p.date || '').slice(0, 7);
+/** Monthly salary of a fixed-salary worker that has not been added to the account yet (0 when added, not applicable or in future). */
+export function pendingSalary(w, ym, payments, now) {
+  if (!(w.monthlySalaryPaise > 0) || w.active === false || ym > now || ym < (w.salaryFrom || now) || (w.joiningDate && w.joiningDate.slice(0, 7) > ym)) return 0;
+  return payments.some((p) => p.workerId === w.id && activePay(p) && p.salaryKind === 'base' && p.salaryMonth === ym) ? 0 : w.monthlySalaryPaise;
+}
+/** Everything a salary slip needs. balance(month) always equals the opening of the next month. */
+export function salaryMonth(w, ym, d, { now = ym } = {}) {
+  const prod = d.production.filter((p) => p.workerId === w.id && activeProd(p));
+  const pays = d.payments.filter((p) => p.workerId === w.id && activePay(p));
+  const sum = (a, k = 'amountPaise') => a.reduce((s, x) => s + x[k], 0);
+  const cash = (a) => a.filter((p) => p.type !== 'adjustment'); const adj = (a) => a.filter((p) => p.type === 'adjustment');
+  const before = pays.filter((p) => salaryMonthOf(p) < ym);
+  const opening = sum(prod.filter((p) => p.date.slice(0, 7) < ym), 'totalPaise') + sum(adj(before)) - sum(cash(before));
+  const g = new Map();
+  for (const p of prod.filter((x) => x.date.slice(0, 7) === ym)) {
+    const k = `${p.category}|${p.unit}|${p.ratePaise}`; const r = g.get(k) || { category: p.category, unit: p.unit, ratePaise: p.ratePaise, milli: 0, amount: 0 };
+    r.milli += toMilli(p.qty); r.amount += p.totalPaise; g.set(k, r);
+  }
+  const work = [...g.values()].map((r) => ({ ...r, qty: r.milli / 1000 })).sort((a, b) => b.amount - a.amount);
+  const mine = pays.filter((p) => salaryMonthOf(p) === ym).sort(byChrono);
+  const baseRows = adj(mine).filter((p) => p.salaryKind === 'base');
+  const bonusRows = adj(mine).filter((p) => p.salaryKind !== 'base' && p.amountPaise > 0); const cutRows = adj(mine).filter((p) => p.amountPaise < 0);
+  const payments = cash(mine); const base = sum(baseRows.filter((p) => p.amountPaise > 0)); const pending = pendingSalary(w, ym, pays, now);
+  const workEarned = sum(work, 'amount'); const bonus = sum(bonusRows); const deductions = -sum(cutRows);
+  const advances = sum(payments.filter((p) => p.type === 'advance')); const paid = sum(payments.filter((p) => p.type === 'payment')); const given = advances + paid;
+  const gross = workEarned + base + pending + bonus; const net = gross - deductions;
+  const att = (d.attendance || []).filter((a) => !a.deleted && a.workerId === w.id && a.date.slice(0, 7) === ym);
+  const counts = {}; for (const a of att) counts[a.status] = (counts[a.status] || 0) + 1;
+  return { opening, work, workEarned, base, baseAdded: baseRows.length > 0, pending, bonus, bonusRows, deductions, cutRows, gross, net, advances, paid, given, payments, balance: opening + net - given,
+    att: { counts, marked: att.length, present: (counts.P || 0) + (counts.H || 0) * 0.5 }, touched: work.length > 0 || mine.length > 0 || opening !== 0 };
+}
+
 // ---------- expenses ----------
 export function expenseStats(expenses, { from, to, category, mode } = {}) {
   const list = expenses.filter((e) => activeExp(e) && inRange((e.date || '').slice(0, 10), from, to) && (!category || e.category === category) && (!mode || e.mode === mode));

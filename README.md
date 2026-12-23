@@ -1,10 +1,29 @@
-# Factory Manager Pro 2.9.4
+# Factory Manager Pro v2.10.0
 
 A colourful, offline app for garment factory owners. It covers workers, attendance, piece-rate production, worker payments with receipts, **sales bills with customer dues**, **inventory (stock / raw material) with a profit dashboard**, an **Expense Ledger** of every expense, and a cashbook. It works on Android, iPhone and Windows/Mac, in English or हिन्दी.
 
 **No login.** All data is saved on the device, and you can switch on encrypted sync between your own devices. **₹0 cost**, and it works with no internet once opened.
 
 ![PC dashboard](./pc-dashboard.png)
+
+## What's new in 2.10.0
+- **Salary** section: month by month, what each worker earned, what was already given and what is left to pay.
+- **Salary slip** as **PDF, PNG or JPG**, with print, WhatsApp and share. All slips of a month can be saved in one PDF. Names in Hindi print correctly.
+- Works for piece-rate workers (from production entries) and for workers with a **fixed monthly salary** (enter the amount once in the worker form). Bonus, deduction and absent-day deduction are in the same form.
+- Every salary actually paid is added to **Factory Expenses** automatically, once. The same already applies to payments and advances recorded in Payments. Deleting or reversing the payment corrects the expense too.
+
+<p>
+  <img src="./pc-salary.png" alt="Salary section: net salary, already given, left to pay" width="600">
+  <img src="./salary-slip.png" alt="Salary slip with earnings, deduction, net salary and payments" width="260">
+</p>
+
+*Sample data, not real workers.*
+
+## What's new in 2.9.5
+- Swipe down to close every bottom sheet and form (Quick add, Look & feel, sales, payments …). It follows the finger and slides away. Swipe left to close the side menu.
+- If something is already typed in a form, only the top bar can be swiped and a tap outside does nothing, so an entry is never lost by mistake.
+- The phone Back button closes the open form or menu first, instead of changing the page behind it.
+- Labels are linked to their boxes (tap the label to reach the box; better for screen readers).
 
 ## What's new in 2.9.4
 - Updates install by themselves (never while a form is open). After each update, a note shows what changed.

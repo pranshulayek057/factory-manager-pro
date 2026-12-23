@@ -1,6 +1,6 @@
 // Domain operations. Every mutation: validate → build all affected records (incl. audit log)
 // → ONE atomic LocalStore.commit (all records of an action saved together, or none).
-import { uuid, nowIso, isoDate, receiptNo, clone } from './util.js';
+import { uuid, detId, daysInMonth, nowIso, isoDate, receiptNo, clone } from './util.js';
 import { lineTotalPaise, toMilli } from './money.js';
 import { PAYMENT_MODES, LABOUR_CATEGORY, paymentSnapshot, activePay, WALLETS, saleStatus, customerDues, customerKey, convertQty, purchaseExpenseCategory, purchaseStatus, supplierDues, supplierKey, activeMove, activeExp, workerWorkBalance } from './calc.js';
 
@@ -73,6 +73,7 @@ export class Repo {
     must(isDate(data.joiningDate), 'Joining date is required');
     const rates = (data.rates || []).filter((r) => r.category);
     for (const r of rates) must(Number.isInteger(r.ratePaise) && r.ratePaise >= 0, `Invalid rate for ${r.category}`);
+    must(!data.monthlySalaryPaise || (Number.isInteger(data.monthlySalaryPaise) && data.monthlySalaryPaise > 0), 'Enter a valid monthly salary');
     const existing = data.id ? workers.find((w) => w.id === data.id) : null;
     const code = (data.code || '').trim() || (existing?.code) || Repo.nextWorkerCode(workers);
     must(!workers.some((w) => w.code === code && w.id !== data.id), `Worker ID ${code} already exists`);
@@ -81,6 +82,7 @@ export class Repo {
       name: data.name.trim(), mobile: String(data.mobile || '').replace(/\D/g, '').slice(-10), address: data.address || '',
       joiningDate: data.joiningDate, department: data.department || '', rates, active: data.active !== false, notes: data.notes || '',
       rateHistory: [...(existing?.rateHistory || [])],
+      monthlySalaryPaise: data.monthlySalaryPaise || 0, salaryFrom: data.monthlySalaryPaise ? (data.salaryFrom || nowIso().slice(0, 7)) : '',
     };
     // Rate change history (future entries only — production entries keep their own snapshot)
     if (existing) {
@@ -205,10 +207,10 @@ export class Repo {
   // ---------------- payments + single-source linked expense ----------------
   static linkedExpenseId(paymentId) { return `lp_${paymentId}`; }
 
-  async _paymentOps(pay, workers, extraAudit) {
+  async _paymentOps(pay, workers, extraAudit, unsaved = []) {
     const production = await this.all('production');
     const payments = (await this.all('payments')).filter((p) => p.id !== pay.id);
-    pay.snapshot = paymentSnapshot(pay, production, [...payments, pay]);
+    pay.snapshot = paymentSnapshot(pay, production, [...payments, ...unsaved, pay]);
     const ops = [{ coll: 'payments', record: pay }];
     if (pay.type !== 'adjustment') {
       const expId = Repo.linkedExpenseId(pay.id);
@@ -217,7 +219,7 @@ export class Repo {
       ops.push({ coll: 'expenses_factory', record: {
         ...(prevExp || {}), id: expId, date: pay.date, category: LABOUR_CATEGORY, amountPaise: pay.amountPaise, mode: pay.mode,
         linkedPaymentId: pay.id, workerId: pay.workerId, workerName: w.name, vendor: w.name, paidFrom: wallet(pay.paidFrom),
-        notes: `${pay.type === 'advance' ? 'Advance' : 'Payment'} to ${w.name} (${w.code}) · ${pay.receiptNo}`,
+        notes: `${pay.salaryMonth ? `Salary ${pay.salaryMonth} paid` : pay.type === 'advance' ? 'Advance' : 'Payment'} to ${w.name} (${w.code}) · ${pay.receiptNo}`,
         status: pay.status === 'reversed' ? 'reversed' : 'active', locked: true,
       } });
     }
@@ -261,6 +263,40 @@ export class Repo {
     const ops = await this._paymentOps(pay, w, this._audit(`payment.${type}`, 'payments', txnId, { amountPaise: pay.amountPaise, mode: pay.mode, worker: w.code }));
     const res = await this._commit(ops);
     return res[0];
+  }
+
+  /**
+   * Salary screen: adds the month's fixed salary, bonus and deduction to the worker's account and records the payment, all in one step.
+   * Only the money actually paid becomes a factory expense (one linked entry), so nothing is counted twice.
+   */
+  async paySalary(d) {
+    const w = await this.get('workers', d.workerId); must(w && !w.deleted, 'Select a worker');
+    must(/^\d{4}-\d{2}$/.test(d.month || ''), 'Select a month'); must(isDate(d.date), 'Valid payment date required');
+    must(d.date >= `${d.month}-01`, 'The payment date is before this month. Record it as an advance in Payments.');
+    const n = (x) => x || 0; const { basePaise, bonusPaise, deductionPaise, amountPaise } = d;
+    for (const x of [basePaise, bonusPaise, deductionPaise, amountPaise]) must(Number.isInteger(n(x)) && n(x) >= 0, 'Enter a valid amount');
+    must(n(basePaise) || n(bonusPaise) || n(deductionPaise) || n(amountPaise), 'Enter an amount');
+    must(!n(amountPaise) || PAYMENT_MODES.includes(d.mode), 'Select a payment mode');
+    const done = await this.get('payments', d.txnId); if (done) return done; // double tap
+    const end = `${d.month}-${String(daysInMonth(d.month)).padStart(2, '0')}`; const at = Date.now(); const made = [];
+    const why = { bonus: d.bonusWhy, deduction: d.cutWhy }; const tail = (k) => (why[k] ? `: ${why[k]}` : '');
+    const make = (id, type, kind, paise, note, i) => ({
+      id, txnId: id, receiptNo: receiptNo(type === 'adjustment' ? (d.date < end ? d.date : end) : d.date, id), workerId: w.id, workerCode: w.code, workerName: w.name, department: w.department,
+      date: type === 'adjustment' ? (d.date < end ? d.date : end) : d.date, type, amountPaise: paise, mode: type === 'adjustment' ? 'Adjustment' : d.mode, paidFrom: wallet(d.paidFrom),
+      periodFrom: `${d.month}-01`, periodTo: end, notes: note, status: 'active', history: [], forWork: [], purpose: type === 'payment' ? 'other' : type,
+      salaryMonth: d.month, salaryKind: kind, salaryWhy: why[kind] || '', createdAt: new Date(at + i).toISOString(),
+    });
+    if (n(basePaise)) {
+      let id; for (let i = 0; ; i++) { id = detId(`salary|${w.id}|${d.month}|${i}`); const old = await this.get('payments', id); if (!old) break; must(old.deleted || !activePay(old), 'The salary for this month is already added'); }
+      made.push(make(id, 'adjustment', 'base', basePaise, `Monthly salary ${d.month}`, 0));
+    }
+    if (n(bonusPaise)) made.push(make(detId(`${d.txnId}|bonus`), 'adjustment', 'bonus', bonusPaise, `Bonus ${d.month}${tail('bonus')}`, 1));
+    if (n(deductionPaise)) made.push(make(detId(`${d.txnId}|cut`), 'adjustment', 'deduction', -deductionPaise, `Deduction ${d.month}${tail('deduction')}`, 2));
+    if (n(amountPaise)) made.push(make(d.txnId, 'payment', 'pay', amountPaise, `Salary ${d.month}`, 3));
+    const ops = [];
+    for (let i = 0; i < made.length; i++) ops.push(...await this._paymentOps(made[i], w, this._audit('salary.pay', 'payments', made[i].id, { month: d.month, kind: made[i].salaryKind, amountPaise: made[i].amountPaise, worker: w.code }), made.slice(0, i)));
+    await this._commit(ops);
+    return made[made.length - 1];
   }
 
   async editPayment(id, patch, reason) {
