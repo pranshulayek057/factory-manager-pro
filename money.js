@@ -3,6 +3,10 @@
 // qty × rate is computed exactly in integers before a single rounding step.
 
 // Decimal-exponent rounding: 1.005 → "1.005000e2" → 100.5 → 101 (no binary-float drift, half away from zero)
+import { isSum, workOut } from './sums.js';
+
+// A sum that was typed but not yet replaced by its answer still counts in full (250+180 is 430, never 250).
+const read = (s) => (isSum(s) ? workOut(s) : parseFloat(String(s).replace(/[,₹\s]/g, '')));
 const shiftRound = (n, places) => {
   const sign = n < 0 ? -1 : 1;
   return sign * Math.round(Number(`${Math.abs(n).toFixed(6)}e${places}`));
@@ -10,7 +14,7 @@ const shiftRound = (n, places) => {
 
 export const toPaise = (rupees) => {
   if (rupees === '' || rupees === null || rupees === undefined) return 0;
-  const n = typeof rupees === 'number' ? rupees : parseFloat(String(rupees).replace(/[,₹\s]/g, ''));
+  const n = typeof rupees === 'number' ? rupees : read(rupees);
   if (!Number.isFinite(n)) return NaN;
   return shiftRound(n, 2);
 };
@@ -18,7 +22,7 @@ export const toPaise = (rupees) => {
 export const fromPaise = (paise) => (paise || 0) / 100;
 
 export const toMilli = (qty) => {
-  const n = typeof qty === 'number' ? qty : parseFloat(String(qty).replace(/,/g, ''));
+  const n = typeof qty === 'number' ? qty : read(qty);
   if (!Number.isFinite(n)) return NaN;
   return shiftRound(n, 3);
 };

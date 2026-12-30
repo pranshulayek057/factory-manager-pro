@@ -6,6 +6,7 @@ import { t } from './i18n.js';
 import { modal, toast, opt, field, icon, emptyState, chart, palette, avatar } from './dom.js';
 import { itemForm } from './lists.js';
 import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvButton, bindCsv, kpi, today, modeBadge, confirmDelete, undoToast, walletField, bindWallet, walletBadge, defaultWallet, saleBadge, walletOn } from './common.js';
+import { dataView, seriesOf, listBody, dayName } from './graphs.js';
 import { celebrate } from './tracker.js';
 import { statementModal } from './dues.js';
 import { saleBillModel, saleWhatsappText, dueReminderText, openWhatsApp } from './receipts.js';
@@ -111,17 +112,26 @@ function dash(body, ctx, st, tools) {
   const { S } = ctx;
   tools.innerHTML = rangeFields(st) + addBtn(); bindFilters(tools, st, ctx.rerender); bindAdd(tools, ctx);
   const ss = C.salesStats(SALES(S), R(S), { from: st.from, to: st.to });
-  const byCust = Object.values(ss.list.reduce((m, s) => { const k = C.customerKey(s.customerName); (m[k] ||= { name: s.customerName, total: 0 }).total += s.totalPaise; return m; }, {})).sort((a, b) => b.total - a.total).slice(0, 8);
   body.innerHTML = `<div class="kpis">${kpi(t('salesBilled'), money(ss.billed), `${ss.count} ${t('bills').toLowerCase()}`, 'accent', 'bag')}${kpi(t('collected'), money(ss.collected), '', 'good', 'cash')}${walletOn() ? `${kpi('👤 ' + t('intoMyPocket'), money(ss.intoOwner), '', 'warn', 'pocket')}${kpi('🏭 ' + t('factoryCash'), money(ss.intoFactory), '', 'info', 'cash')}` : ''}</div>
     ${ss.count || ss.collected ? `<div class="chart-box"><canvas id="sdDay"></canvas></div>
-    <div class="grid two" style="margin-top:16px"><div><h3>${t('topItems')}</h3><div class="table-wrap"><table><thead><tr><th>${t('item')}</th><th class="num">${t('qty')}</th><th class="num">${t('total')}</th></tr></thead><tbody>${ss.byItem.map((i) => `<tr><td>${esc(i.key)}</td><td class="num">${fmtQty(i.qty)} <span class="small muted">${esc(i.unit)}</span></td><td class="num">${money(i.total)}</td></tr>`).join('')}</tbody></table></div></div>
-    <div><h3>${t('topCustomers')}</h3>${byCust.length ? '<div class="chart-box" style="height:260px"><canvas id="sdCust"></canvas></div>' : ''}</div></div>` : emptyState('No sales in this period yet', '', 'bag')}`;
+    <h3 style="margin:18px 0 10px">${t('vwSales')}</h3><div id="sdView"></div>` : emptyState('No sales in this period yet', '', 'bag')}`;
   if (!(ss.count || ss.collected)) return;
   const keys = [...new Set([...ss.byDay.map((d) => d.key), ...ss.recvByDay.map((d) => d.key)])].sort();
   chart('sdDay', { type: 'bar', data: { labels: keys.map((k) => k.slice(8) + '/' + k.slice(5, 7)), datasets: [
     { label: `${t('salesBilled')} ₹`, data: keys.map((k) => (ss.byDay.find((d) => d.key === k)?.total || 0) / 100), backgroundColor: palette()[0], borderRadius: 6 },
     { label: `${t('collected')} ₹`, data: keys.map((k) => (ss.recvByDay.find((d) => d.key === k)?.total || 0) / 100), backgroundColor: palette()[2], borderRadius: 6 }] } });
-  if (byCust.length) chart('sdCust', { type: 'bar', data: { labels: byCust.map((c) => c.name), datasets: [{ label: '₹', data: byCust.map((c) => c.total / 100), backgroundColor: palette(), borderRadius: 6 }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } });
+  salesView(body.querySelector('#sdView'), ctx, { key: 'sales', from: st.from, to: st.to, by: st.by, sets: [['cust', t('vwByCust')], ['item', t('vwByItem')]], set: st.by || 'cust', onSet: (x) => { st.by = x; ctx.rerender(); } });
+}
+
+/** Sales by customer or by item, as cards, bar graph, line graph, pie or table. A tap opens the bills. */
+export function salesView(host, ctx, o) {
+  const { S } = ctx; const by = o.by || 'cust'; const { list } = C.salesStats(SALES(S), R(S), { from: o.from, to: o.to }); const g = {}; const days = {};
+  for (const s of list) { days[s.date] = (days[s.date] || 0) + s.totalPaise; if (by === 'cust') { const k = C.customerKey(s.customerName); const c = (g[k] ||= { id: k, name: s.customerName, value: 0, n: 0, due: 0 }); c.value += s.totalPaise; c.n++; c.due += Math.max(0, C.saleStatus(s, R(S)).due); } }
+  if (by === 'item') for (const l of C.soldLines(list)) { const c = (g[l.name] ||= { id: l.name, name: l.name, value: 0, qty: {} }); c.value += l.net; c.qty[l.unit] = (c.qty[l.unit] || 0) + Number(l.qty); }
+  const bills = (title, L) => { const m = modal({ title, body: listBody(L.map((s) => ({ id: s.id, name: s.customerName, sub: `${s.billNo}, ${dayName(s.date)}, ${s.items.map((i) => `${i.name} × ${fmtQty(i.qty)}`).join(', ')}`, value: s.totalPaise }))), foot: `<button type="button" class="btn" data-close>${esc(t('xdBack'))}</button>` }); m.el.classList.add('xd', 'xd-modal'); m.el.addEventListener('click', (e) => { const id = e.target.closest('[data-vl]')?.dataset.vl; if (id) { m.close(); setTimeout(() => billModal(ctx, id), 200); } }); };
+  const L = [...list].sort((a, b) => b.date.localeCompare(a.date));
+  dataView(host, { ...o, head: t(by === 'cust' ? 'customer' : 'item'), sort: true, series: seriesOf(days, o.from, o.to, today()), rows: Object.values(g).sort((a, b) => b.value - a.value).map((c) => ({ id: c.id, name: c.name, value: c.value, icon: by === 'cust' ? 'user' : 'bag', sub: by === 'cust' ? `${c.n} ${t('bills').toLowerCase()}${c.due ? `, ${t('due')} ${money(c.due)}` : ''}` : Object.entries(c.qty).map(([u, q]) => `${fmtQty(q)} ${u}`).join(', ') })),
+    open: (id) => bills(g[id].name, L.filter((s) => (by === 'cust' ? C.customerKey(s.customerName) === id : s.items.some((i) => i.name === id)))), openDay: (k) => bills(dayName(k, true), L.filter((s) => s.date.startsWith(k))) });
 }
 
 // ---------------------------------------------------------------- new / edit sale

@@ -9,6 +9,8 @@ import { modal, toast, opt, field, icon, emptyState, chart, palette, avatar, cat
 import { itemForm as listItemForm } from './lists.js';
 import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvButton, bindCsv, kpi, today, confirmDelete, undoToast,
   walletField, bindWallet, walletBadge, defaultWallet } from './common.js';
+import { dataView, seriesOf, listBody, dayName } from './graphs.js';
+import { billModal } from './sales.js';
 import { celebrate } from './tracker.js';
 import { openWhatsApp } from './receipts.js';
 import { statementModal } from './dues.js';
@@ -379,7 +381,7 @@ function dashTab(body, ctx, st, tools) {
     <div class="kpis">${kpi(t('stockValue'), money(T.stockValue), 'now, at average cost', 'accent', 'box')}${kpi(t('used'), money(T.usedValue), 'material value used', '', 'layers')}
       ${kpi(t('salesBilled'), money(ss.billed), `${ss.count} ${t('bills').toLowerCase()} (all items)`, 'good', 'bag')}${kpi('Business expenses paid', money(exp.total), 'salaries, supplier payments & bills', 'bad', 'receipt')}
       ${kpi(t('netProfit'), money(net), ss.billed ? `${pct((net / ss.billed) * 100)} of sales` : 'sales − business expenses', net >= 0 ? 'good' : 'bad', 'trend')}</div>
-    ${active.length ? `<div class="grid two" style="margin-top:6px"><div class="chart-box" style="height:280px"><canvas id="dItems"></canvas></div><div class="chart-box" style="height:280px"><canvas id="dCats"></canvas></div></div>
+    ${active.length ? `<h3 style="margin:18px 0 10px">${t('vwItems')}</h3><div id="pdView"></div>
     <h3 style="margin:18px 0 8px">Item-wise: bought vs sold</h3>
     <div class="table-wrap"><table><thead><tr><th>${t('item')}</th><th class="num">Bought</th><th class="num">Sold</th><th class="num hide-mobile">${t('cogs')}</th><th class="num">${t('grossProfit')}</th><th class="num">Margin</th><th class="num hide-mobile">Markup</th><th class="num hide-mobile">${t('onHand')}</th></tr></thead><tbody>
     ${active.map((r) => `<tr><td><b>${esc(r.name)}</b><div class="small muted">${esc(r.category)}</div></td>
@@ -390,6 +392,7 @@ function dashTab(body, ctx, st, tools) {
       <td class="num">${pct(r.margin)}</td><td class="num hide-mobile">${pct(r.markup)}</td><td class="num hide-mobile">${qtyU(r.onHand, r.unit)}</td></tr>`).join('')}
     </tbody></table></div>
     <h3 style="margin:18px 0 8px">Category-wise</h3>
+    <div class="chart-box" style="height:260px"><canvas id="dCats"></canvas></div>
     <div class="table-wrap"><table><thead><tr><th>${t('itemCategory')}</th><th class="num">${t('purchases')}</th><th class="num">${t('sales')}</th><th class="num">${t('grossProfit')}</th><th class="num">${t('stockValue')}</th></tr></thead><tbody>
     ${sum.byCategory.map((c) => `<tr><td><span class="cat-dot" style="background:${catColor(c.key)}"></span>${esc(c.key)} <span class="small muted">(${c.items})</span></td><td class="num">${money(c.purchasedValue)}</td><td class="num">${c.soldValue ? money(c.soldValue) : '—'}</td><td class="num">${c.soldValue ? money(c.grossProfit) : '—'}</td><td class="num">${money(c.stockValue)}</td></tr>`).join('')}
     </tbody></table></div>
@@ -399,13 +402,17 @@ function dashTab(body, ctx, st, tools) {
   bindCsv(tools, 'dash', `profit_${st.from}_${st.to}.csv`, ['Item', 'Category', 'Unit', 'Bought qty', 'Bought value', 'Sold qty', 'Sold value', 'COGS', 'Gross profit', 'Margin %', 'Markup %', 'In stock', 'Avg cost'],
     () => sum.rows.map((r) => [r.name, r.category, r.unit, r.purchasedQty, fromPaise(r.purchasedValue), r.soldQty, fromPaise(r.soldValue), r.cogs === null ? '' : fromPaise(r.cogs), r.grossProfit === null ? '' : fromPaise(r.grossProfit), r.margin === null ? '' : r.margin.toFixed(2), r.markup === null ? '' : r.markup.toFixed(2), r.onHand, r.avgCost === null ? '' : fromPaise(r.avgCost)]));
   if (!active.length) return;
-  const top = active.slice().sort((a, b) => (b.soldValue + b.purchasedValue) - (a.soldValue + a.purchasedValue)).slice(0, 8);
-  chart('dItems', { type: 'bar', data: { labels: top.map((r) => r.name), datasets: [
-    { label: `${t('purchases')} ₹`, data: top.map((r) => r.purchasedValue / 100), backgroundColor: palette()[3], borderRadius: 6 },
-    { label: `${t('sales')} ₹`, data: top.map((r) => r.soldValue / 100), backgroundColor: palette()[2], borderRadius: 6 },
-    { label: `${t('grossProfit')} ₹`, data: top.map((r) => (r.grossProfit || 0) / 100), backgroundColor: palette()[0], borderRadius: 6 }] },
-  options: { plugins: { title: { display: true, text: 'Bought vs sold vs profit' } } } });
+  // the same items as cards, bar graph, line graph, pie or table: profit, sales or purchases
+  const by = st.by || 'profit'; const F = { profit: 'grossProfit', sales: 'soldValue', buy: 'purchasedValue' }[by]; const inP = (x) => (!st.from || x >= st.from) && (!st.to || x <= st.to); const rowOf = Object.fromEntries(sum.rows.map((r) => [r.id, r])); const days = {};
+  const lines = C.soldLines(d.sales).filter((l) => l.itemId && rowOf[l.itemId] && inP(l.date) && (by !== 'profit' || rowOf[l.itemId].avgCost !== null)); const buys = d.moves.filter((m) => C.activeMove(m) && m.type === 'purchase' && rowOf[m.itemId] && inP(m.date));
+  const worth = (l) => (by === 'profit' ? l.net - Math.round(Number(l.stockQty ?? l.qty) * rowOf[l.itemId].avgCost) : l.net);
+  if (by === 'buy') for (const m of buys) days[m.date] = (days[m.date] || 0) + (m.amountPaise || 0); else for (const l of lines) days[l.date] = (days[l.date] || 0) + worth(l);
+  const rows = active.filter((r) => (by === 'profit' ? r.soldQty && r.grossProfit !== null : r[F])).map((r) => ({ id: r.id, name: r.name, value: r[F], icon: 'box', sub: by === 'profit' ? `${t('marginPct')} ${pct(r.margin)}` : qtyU(by === 'sales' ? r.soldQty : r.purchasedQty, r.unit).replace(/<[^>]*>/g, '') }));
+  const ks = Object.keys(days); if (ks.length) days[ks.sort().at(-1)] += rows.reduce((s, r) => s + r.value, 0) - ks.reduce((s, k) => s + days[k], 0); // rounding to the paisa
+  dataView(body.querySelector('#pdView'), { key: 'profit', head: t('item'), sort: true, rows, sets: [['profit', t('grossProfit')], ['sales', t('sales')], ['buy', t('purchases')]], set: by, onSet: (x) => { st.by = x; ctx.rerender(); }, series: seriesOf(days, st.from, st.to, today()), open: (id) => itemModal(ctx, id),
+    openDay: (k) => { const A = by === 'buy' ? buys.filter((m) => m.date.startsWith(k)).map((m) => ({ id: m.id, name: rowOf[m.itemId].name, sub: `${dayName(m.date)}, ${m.supplier || ''}`, value: m.amountPaise || 0, icon: 'truck' })) : lines.filter((l) => l.date.startsWith(k)).map((l) => ({ id: l.saleId, name: l.name, sub: `${dayName(l.date)}, ${l.billNo}, ${l.customerName}`, value: worth(l) }));
+      const w = modal({ title: dayName(k, true), body: listBody(A), foot: `<button type="button" class="btn" data-close>${esc(t('xdBack'))}</button>` }); w.el.classList.add('xd', 'xd-modal'); w.el.addEventListener('click', (e) => { const id = e.target.closest('[data-vl]')?.dataset.vl; if (id) { w.close(); setTimeout(() => (by === 'buy' ? purchaseModal : billModal)(ctx, id), 200); } }); } });
   const cats = sum.byCategory.filter((c) => c.stockValue > 0);
-  if (cats.length) chart('dCats', { type: 'doughnut', data: { labels: cats.map((c) => c.key), datasets: [{ data: cats.map((c) => c.stockValue / 100), backgroundColor: cats.map((c) => catColor(c.key)) }] },
+  if (cats.length) chart('dCats', { type: 'doughnut', data: { labels: cats.map((c) => c.key), datasets: [{ rupee: true, data: cats.map((c) => c.stockValue / 100), backgroundColor: cats.map((c) => catColor(c.key)) }] },
     options: { plugins: { title: { display: true, text: `${t('stockValue')} by category` }, legend: { position: 'bottom' } }, cutout: '62%' } });
 }

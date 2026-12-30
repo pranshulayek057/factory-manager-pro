@@ -1,5 +1,9 @@
 # QA Test Report — Factory Manager Pro v2.8 (on-device, optional encrypted sync)
 
+**v2.13.0 (30 Dec 2026):** graph choice on every dashboard: 235 checks passed in Chrome at each of 1366 px, 360 px (dark, touch) and 390 px (Hindi, touch). In all five views the totals were the same and matched the headline figures; taps opened the right entries; the choice was kept after a reload; 59 views of the other graphs were drawn. The v2.11.0 and v2.12.0 suites passed again. Not tested on a real phone.
+
+**v2.12.0 (30 Dec 2026):** calculator in amount, rate and quantity fields: 28 sums and wrong inputs checked in Node, and 123 checks passed in Chrome at 1366 px, 360 px (dark, touch) and 390 px (Hindi, touch): expense, Home tracker, sale bill, production, worker payment, adjustment, new item, stock purchase and salary. Unfinished sums were not saved. The v2.11.0 suite also passed again. Not tested on a real phone.
+
 **v2.11.0 (30 Dec 2026):** expense dashboard, category pages, filters, date box, receipts, signature, stamp and update note: 91 checks passed at each of 1366 px (dark), 360 px (dark, touch) and 390 px (light, हिन्दी, touch) in Chrome. Real update from v2.10.0 with data: installed by itself, all records unchanged, note shown once, then used offline. Older checks were run again; the ones that read words from the receipt PDF no longer apply, because receipts are now drawn as pictures. Not tested here: a real phone, iPhone, a real printer, live Google sync.
 
 **v2.10.0 (24 Dec 2026):** Salary section and slips: 56 checks passed in Chrome at 390 px and 1366 px (piece-rate and monthly salary, bonus, deduction, part payment, advance, double tap, previous month, delete and restore, balance carried to the next month, linked factory expense total, PDF / PNG / JPG files, Hindi). Not tested on physical phones or printers.

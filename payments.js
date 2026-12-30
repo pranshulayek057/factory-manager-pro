@@ -53,7 +53,7 @@ function dash(body, ctx, st, tools) {
     ${list.length ? `<div class="grid two"><div class="chart-box"><canvas id="pdMode"></canvas></div><div class="chart-box"><canvas id="pdDay"></canvas></div></div>
     <h3 style="margin-top:16px">By worker</h3><div class="table-wrap"><table><tbody>${byWorker.map(([w, a]) => `<tr><td>${esc(nameOf(S, w))}</td><td class="num">${money(a)}</td></tr>`).join('')}</tbody></table></div>` : emptyState('No payments in this range')}`;
   if (list.length) {
-    chart('pdMode', { type: 'doughnut', data: { labels: byMode.map((x) => x[0]), datasets: [{ data: byMode.map((x) => x[1] / 100), backgroundColor: palette() }] } });
+    chart('pdMode', { type: 'doughnut', data: { labels: byMode.map((x) => x[0]), datasets: [{ rupee: true, data: byMode.map((x) => x[1] / 100), backgroundColor: palette() }] } });
     chart('pdDay', { type: 'bar', data: { labels: byDay.map((x) => x[0].slice(5)), datasets: [{ label: 'Paid ₹', data: byDay.map((x) => x[1] / 100), backgroundColor: palette()[0] }] } });
   }
 }

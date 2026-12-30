@@ -32,10 +32,11 @@ const P = {
   key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
   truck: '<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7z"/><circle cx="7" cy="17.5" r="1.6"/><circle cx="17" cy="17.5" r="1.6"/>', layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>', ledger: '<path d="M6 3h11a2 2 0 012 2v16H8a2 2 0 01-2-2z"/><path d="M6 19a2 2 0 012-2h11M10 8h6M10 12h6"/>',
   bag: '<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 016 0v2"/>', swap: '<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>', pocket: '<path d="M4 4h16v6a8 8 0 01-16 0z"/><path d="M8 10l4 4 4-4"/>',
-  bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', cart: '<path d="M3 4h2l2.500 11h10L20 7H6"/><circle cx="9" cy="19.500" r="1.200"/><circle cx="17" cy="19.500" r="1.200"/>', tool: '<path d="M14 6a4 4 0 015-3l-2.500 3 2 2 3-2.500a4 4 0 01-6 4L8 17a2.500 2.500 0 11-3-3z"/>',
+  calc: '<rect x="4" y="2.500" width="16" height="19" rx="3"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16.500h.01M12 16.500h.01M16 16.500h.01"/>', bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', cart: '<path d="M3 4h2l2.500 11h10L20 7H6"/><circle cx="9" cy="19.500" r="1.200"/><circle cx="17" cy="19.500" r="1.200"/>', tool: '<path d="M14 6a4 4 0 015-3l-2.500 3 2 2 3-2.500a4 4 0 01-6 4L8 17a2.500 2.500 0 11-3-3z"/>',
   cup: '<path d="M4 9h13v6a5 5 0 01-5 5H9a5 5 0 01-5-5zM17 10h2a2 2 0 010 5h-2M8 3v3M12 3v3"/>', plug: '<path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 01-12 0zM12 17v5"/>', med: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V4h6v3M12 10.500v6M9 13.500h6"/>',
   heart: '<path d="M12 20S3 14 3 8.500A4.500 4.500 0 0112 6a4.500 4.500 0 019 2.500C21 14 12 20 12 20z"/>', thread: '<path d="M7 3h10M7 21h10M8 3v18M16 3v18M8 8l8-2M8 12l8-2M8 16l8-2"/>', film: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>', tag: '<path d="M3 12V4h8l10 10-7 7z"/><path d="M7.500 8.500h.01"/>',
-  filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>', pie: '<path d="M12 3v9h9A9 9 0 1112 3z"/><path d="M16 3.900A9 9 0 0120.500 8.500"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>',
+  grid: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/>', bars: '<path d="M5 20v-8M12 20V4M19 20v-11" stroke-width="3.4"/>', line: '<path d="M3 17l5-6 5 3 8-9"/><path d="M3 21h18"/>', donut: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.500"/><path d="M12 3v5.500M15 14l4 3.500"/>', table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 4v16"/>',
+  down: '<path d="M6 9l6 6 6-6"/>', filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>', pie: '<path d="M12 3v9h9A9 9 0 1112 3z"/><path d="M16 3.900A9 9 0 0120.500 8.500"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>',
   refresh: '<path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/>',
 };
 export const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
@@ -237,8 +238,47 @@ export const ensureJsPdf = () => (globalThis.jspdf?.jsPDF ? Promise.resolve() : 
 const charts = new Map();
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 export const palette = () => [css('--a-600'), css('--a-400'), '#10b981', '#0ea5e9', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#94a3b8'];
-export function chart(canvasId, config) {
-  if (!globalThis.Chart) { ensureChart().then(() => chart(canvasId, config)).catch((e) => console.warn(e)); return; }
+/** Drop-down that shows the chosen graph and lists the others. kinds: [[key, text key, icon]] */
+export function graphMenu(kinds, cur) {
+  const c = kinds.find(([k]) => k === cur) || kinds[0]; if (!menuOn) installMenus();
+  return `<div class="vw-dd"><button type="button" class="vw-btn" data-vdd aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('vwPick'))}: ${esc(t(c[1]))}">${icon(c[2])}<span>${esc(t(c[1]))}</span>${icon('down')}</button><div class="vw-menu" role="menu" aria-label="${esc(t('vwPick'))}" hidden>${kinds.map(([k, l, i]) => `<button type="button" role="menuitemradio" aria-checked="${k === cur}" data-vt="${k}">${icon(i)}<span>${esc(t(l))}</span>${k === cur ? icon('check') : ''}</button>`).join('')}</div></div>`;
+}
+let menuOn = false;
+function installMenus() {
+  menuOn = true; const open = () => document.querySelector('.vw-menu:not([hidden])');
+  const shut = (focus) => { const m = open(); if (!m) return; m.hidden = true; const b = m.previousElementSibling; b.setAttribute('aria-expanded', 'false'); if (focus) b.focus({ preventScroll: true }); };
+  document.addEventListener('click', (e) => { // capture: a tap outside only closes the list
+    const b = e.target.closest('[data-vdd]'); const m = b?.nextElementSibling; const was = open(); if (was && !was.contains(e.target)) { shut(); if (!b) { e.preventDefault(); e.stopPropagation(); } }
+    if (!m || m === was) return; m.hidden = false; b.setAttribute('aria-expanded', 'true'); m.classList.remove('l'); const r = m.getBoundingClientRect(); if (r.left < 8) m.classList.add('l'); m.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true }); m.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, true);
+  document.addEventListener('keydown', (e) => { const m = open(); if (!m) return; if (e.key === 'Escape') { e.stopPropagation(); shut(true); } else if (e.key === 'Tab') shut(); else if (/Arrow(Up|Down)/.test(e.key)) { e.preventDefault(); const L = [...m.children]; L[(L.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : L.length - 1)) % L.length].focus(); } }, true);
+}
+/** Every graph gets a small drop-down above it: bar, line, pie or table. The choice is remembered on this device. */
+const isTime = (l) => l.length > 1 && l.every((x) => /^\d{2}[-/]\d{2}$|^\d{4}-\d{2}$|^\p{L}{3,4}\.? \d{2}$|^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/u.test(x));
+export function chart(canvasId, src) {
+  const el = document.getElementById(canvasId); const box = el?.closest('.chart-box'); if (!box) { drawChart(canvasId, src); return; }
+  const labels = src.data.labels.map(String); const sets = src.data.datasets; const base = src.type === 'doughnut' ? 'pie' : src.type; const time = isTime(labels);
+  const kinds = [['bar', 'vwBar', 'bars'], ...(time ? [['line', 'vwLine', 'line']] : []), ...(base === 'pie' || (sets.length === 1 && !time && labels.length <= 12) ? [['pie', 'vwPie', 'donut']] : []), ['table', 'vwTable', 'table']];
+  const key = `fmp.view.${canvasId}`; let cur = base; try { const v = localStorage.getItem(key); if (kinds.some(([k]) => k === v)) cur = v; } catch { /* private mode */ }
+  const paint = (animate) => {
+    box.previousElementSibling?.classList.contains('vw-mini') && box.previousElementSibling.remove(); box.nextElementSibling?.classList.contains('vw-tb') && box.nextElementSibling.remove();
+    box.insertAdjacentHTML('beforebegin', `<div class="vw-mini">${graphMenu(kinds, cur)}</div>`);
+    const bar = box.previousElementSibling; bar.onclick = (e) => { const b = e.target.closest('[data-vt]'); if (!b) return; cur = b.dataset.vt; try { localStorage.setItem(key, cur); } catch { /* private mode */ } paint(true); box.previousElementSibling.querySelector('[data-vdd]').focus({ preventScroll: true }); };
+    box.hidden = cur === 'table'; if (cur === 'table') { charts.get(canvasId)?.destroy(); charts.delete(canvasId); box.insertAdjacentHTML('afterend', chartTable(labels, sets)); return; }
+    if (cur === base) { drawChart(canvasId, { ...src, options: { ...src.options } }); return; }
+    const pal = palette(); const one = (d, i) => (Array.isArray(d.backgroundColor) ? pal[i] : d.backgroundColor || d.borderColor || pal[i]);
+    if (cur === 'pie') drawChart(canvasId, { type: 'doughnut', data: { labels, datasets: [{ label: sets[0].label, data: sets[0].data.map((v) => Math.max(0, v)), backgroundColor: labels.map((_, i) => pal[i % pal.length]) }] }, options: { cutout: '62%' } });
+    else drawChart(canvasId, { type: cur, data: { labels, datasets: sets.map((d, i) => (cur === 'line' ? { label: d.label, data: d.data, yAxisID: d.yAxisID, borderColor: one(d, i), backgroundColor: one(d, i), pointRadius: labels.length < 3 ? 5 : 0, fill: false } : { label: d.label, data: d.data, yAxisID: d.yAxisID, backgroundColor: base === 'pie' ? labels.map((_, j) => (Array.isArray(d.backgroundColor) ? d.backgroundColor[j % d.backgroundColor.length] : pal[j % pal.length])) : one(d, i) })) },
+      options: { scales: base === 'pie' ? { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: 'transparent' } } } : src.options?.scales, plugins: base === 'pie' ? { legend: { display: false } } : src.options?.plugins } });
+  };
+  paint();
+}
+function chartTable(labels, sets) {
+  const f = (v, rs) => `${rs ? '₹' : ''}${Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`; const rs = sets.map((d) => /₹/.test(d.label || '') || d.rupee); const nm = (d) => esc(String(d.label || '').replace(/\s*₹\s*/g, '').trim() || t(d.rupee || /₹/.test(d.label || '') ? 'amount' : 'total'));
+  const add = sets.map((d) => !d.avg); return `<div class="table-wrap vw-tb"><table class="vw-t"><thead><tr><th></th>${sets.map((d) => `<th class="num">${nm(d)}</th>`).join('')}</tr></thead><tbody>${labels.map((l, i) => (sets.some((d) => d.data[i]) ? `<tr><td>${esc(l)}</td>${sets.map((d, j) => `<td class="num">${f(d.data[i], rs[j])}</td>`).join('')}</tr>` : '')).join('')}</tbody>${add.every(Boolean) ? `<tfoot><tr><td>${esc(t('total'))}</td>${sets.map((d, j) => `<td class="num">${f(d.data.reduce((s, v) => s + (Number(v) || 0), 0), rs[j])}</td>`).join('')}</tr></tfoot>` : ''}</table></div>`;
+}
+function drawChart(canvasId, config) {
+  if (!globalThis.Chart) { ensureChart().then(() => drawChart(canvasId, config)).catch((e) => console.warn(e)); return; }
   const el = document.getElementById(canvasId);
   if (!el) return;
   charts.get(canvasId)?.destroy();

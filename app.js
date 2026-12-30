@@ -1,5 +1,6 @@
 // Factory Manager Pro — app shell (no login: all data lives on this device), routing, themes, install.
 import { installDateBox } from './datebox.js';
+import { installCalcBox } from './calcbox.js';
 import { LocalStore, COLLECTIONS, NS } from './db.js';
 import { Repo } from './repo.js';
 import { debounce, esc, isoDate } from './util.js';
@@ -11,7 +12,7 @@ import { installGlobalFeedback, fx, prefs } from './feedback.js';
 import { Lock, showLockScreen } from './lock.js';
 import { buildFx, fillHeroFx, wireFx, FESTS } from './fest.js';
 
-export const APP_VERSION = '2.11.0';
+export const APP_VERSION = '2.13.0';
 import { VIEWS } from './views.js';
 import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
@@ -408,6 +409,8 @@ function promote(worker) {
 function applyUpdate() { whenFree(reloadForUpdate); } // the new version is now in control
 /* what changed: shown once after each update */
 const WN = {
+  '2.13.0': {"en": ["Choose the graph from a drop-down on every dashboard: cards, bar graph, line graph, pie or table.", "Tap any bar, part or line to open its entries. On the line graph, tap a day.", "Each dashboard remembers the graph you chose."], "hi": ["हर डैशबोर्ड पर ड्रॉप-डाउन से ग्राफ़ चुनें: कार्ड, बार ग्राफ़, लाइन ग्राफ़, पाई या तालिका।", "किसी भी बार, हिस्से या लाइन पर टैप करके उसकी एंट्री खोलें। लाइन ग्राफ़ में दिन पर टैप करें।", "हर डैशबोर्ड आपका चुना हुआ ग्राफ़ याद रखता है।"]},
+  '2.12.0': {"en": ["Calculator in every amount, rate and quantity field. Type 250+180 and press Enter, and the field shows 430.", "On a phone, the + − × ÷ buttons appear under the field. The calculator button opens a full keypad.", "If you want, the sum is also written in Notes. Turn this on in Settings."], "hi": ["हर राशि, दर और मात्रा वाले फ़ील्ड में कैलकुलेटर। 250+180 लिखकर Enter दबाएँ, फ़ील्ड में 430 आ जाएगा।", "फ़ोन पर + − × ÷ बटन फ़ील्ड के नीचे आते हैं। कैलकुलेटर बटन से पूरा कीपैड खुलता है।", "चाहें तो हिसाब नोट्स में भी लिखा जाएगा। इसे सेटिंग्स में चालू करें।"]},
   '2.11.0': {"en": ["New expense dashboard. Tap any category, day, month or entry to see its details, or filter to see where you spent the most.", "Three new designs for receipts and bills: Royal, Gold border and Modern ticket. Choose yours in Settings.", "Receipts for everything: salary, worker payments, sale bills, money received, expenses and supplier payments.", "Salary receipts show present, absent and half days. Add your signature and a stamp if you need them.", "New date box: it closes by itself after you choose the date."], "hi": ["खर्च का नया डैशबोर्ड। किसी भी श्रेणी, दिन, महीने या एंट्री पर टैप करके पूरी जानकारी देखें, या फ़िल्टर से देखें कि सबसे ज़्यादा खर्च कहाँ हुआ।", "रसीद और बिल के तीन नए डिज़ाइन: रॉयल, गोल्ड बॉर्डर और मॉडर्न टिकट। सेटिंग्स में चुनें।", "हर चीज़ की रसीद: वेतन, कारीगर भुगतान, बिक्री बिल, प्राप्त राशि, खर्च और सप्लायर भुगतान।", "वेतन रसीद पर उपस्थित, अनुपस्थित और आधे दिन दिखते हैं। ज़रूरत हो तो हस्ताक्षर और मुहर भी लगाएँ।", "नया तारीख बॉक्स: तारीख चुनते ही अपने-आप बंद हो जाता है।"]},
   '2.10.0': { en: ['New Salary section: see month by month what each worker earned, what was given and what is left to pay.', 'Salary slip as PDF, PNG or JPG. Print it or send it on WhatsApp. All slips of a month can be saved in one PDF.', 'Workers with a fixed monthly salary: enter the amount once in the worker form. Bonus and deduction are in the same payment form.', 'Every salary paid is added to Factory Expenses by itself.'], hi: ['नया वेतन सेक्शन: हर महीने देखें कि किस कारीगर की कितनी कमाई हुई, कितना दिया और कितना बाकी है।', 'वेतन पर्ची PDF, PNG या JPG में। प्रिंट करें या WhatsApp पर भेजें। महीने की सभी पर्चियाँ एक PDF में भी मिलती हैं।', 'तय मासिक वेतन वाले कारीगर: राशि एक बार कारीगर के फ़ॉर्म में भरें। बोनस और कटौती भुगतान के उसी फ़ॉर्म में हैं।', 'दिया गया हर वेतन अपने-आप फैक्ट्री खर्च में जुड़ता है।'] },
   '2.9.5': { en: ['Swipe down to close: Quick add, Look & feel and every form now follow your finger and slide away smoothly. Swipe left to close the side menu.', 'The phone Back button now closes the open form or menu first.', 'An entry you are typing is no longer lost if you tap outside the form by mistake.', 'Tap a label (for example Amount) to go straight to its box.'], hi: ['नीचे स्वाइप करके बंद करें: Quick add, Look & feel और हर फ़ॉर्म अब उंगली के साथ आसानी से नीचे चला जाता है। साइड मेन्यू बाईं ओर स्वाइप करके बंद करें।', 'फ़ोन का Back बटन अब पहले खुला फ़ॉर्म या मेन्यू बंद करता है।', 'भरते समय ग़लती से फ़ॉर्म के बाहर टैप होने पर अब एंट्री नहीं हटेगी।', 'किसी लेबल (जैसे राशि) पर टैप करें, सीधे उसके बॉक्स में पहुँच जाएँगे।'] },
@@ -489,7 +492,7 @@ async function boot() {
   await loadData();
   renderShell();
   renderView(true);
-  watchScrollers(); installDateBox();
+  watchScrollers(); installDateBox(); installCalcBox(() => S.settings || {});
   startSync();
   if (signInNote) { setTimeout(() => { toast(...signInNote); document.getElementById('syncCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 500); }
   whatsNew();

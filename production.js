@@ -63,7 +63,7 @@ function rate(body, ctx, opts) {
       ${r.categories.map((c) => `<tr><td>${esc(c.category)}</td><td>${esc(c.unit)}</td><td class="num"><b>${money(c.avgRate)}</b></td><td class="num">${money(c.minRate)}</td><td class="num">${money(c.maxRate)}</td><td class="num">${c.entries}</td></tr>`).join('')}</tbody></table></div>` : emptyState('No production in this range')}
     <h3 style="margin-top:18px">Current configured rates (apply to new entries)</h3>
     ${r.configured.length ? `<div class="table-wrap"><table><thead><tr><th>${t('worker')}</th><th>${t('category')}</th><th class="num">${t('ratePerUnit')}</th></tr></thead><tbody>${r.configured.filter((c) => !opts.workerId || c.workerId === opts.workerId).map((c) => `<tr><td>${esc(c.code)} · ${esc(c.worker)}</td><td>${esc(c.category)}</td><td class="num">${money(c.ratePaise)} / ${esc(c.unit)}</td></tr>`).join('')}</tbody></table></div>` : emptyState('No worker rates configured')}`;
-  if (r.categories.length) chart('rCat', { type: 'bar', data: { labels: r.categories.map((c) => c.category), datasets: [{ label: 'Weighted avg ₹', data: r.categories.map((c) => c.avgRate / 100), backgroundColor: palette()[1] }, { label: 'Max ₹', data: r.categories.map((c) => c.maxRate / 100), backgroundColor: palette()[3] }] } });
+  if (r.categories.length) chart('rCat', { type: 'bar', data: { labels: r.categories.map((c) => c.category), datasets: [{ avg: true, label: 'Weighted avg ₹', data: r.categories.map((c) => c.avgRate / 100), backgroundColor: palette()[1] }, { label: 'Max ₹', data: r.categories.map((c) => c.maxRate / 100), backgroundColor: palette()[3] }] } });
 }
 
 function earn(body, ctx, opts) {

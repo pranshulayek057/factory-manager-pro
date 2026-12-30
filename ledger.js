@@ -130,7 +130,7 @@ function cats(body, ctx, st, L) {
     : emptyState('No expenses in this period', '', 'receipt');
   if (!L.byCategory.length) return;
   const top = L.byCategory.slice(0, 10);
-  chart('lgDonut', { type: 'doughnut', data: { labels: top.map((c) => `${purpose(c)}${c.kind === 'personal' ? ' (personal)' : ''}`), datasets: [{ data: top.map((c) => c.total / 100), backgroundColor: top.map((c) => catColor(c.key)) }] },
+  chart('lgDonut', { type: 'doughnut', data: { labels: top.map((c) => `${purpose(c)}${c.kind === 'personal' ? ' (personal)' : ''}`), datasets: [{ rupee: true, data: top.map((c) => c.total / 100), backgroundColor: top.map((c) => catColor(c.key)) }] },
     options: { cutout: '60%', plugins: { legend: { position: 'bottom' }, title: { display: true, text: 'Where the money went' } } } });
 }
 

@@ -1,10 +1,23 @@
-# Factory Manager Pro v2.11.0
+# Factory Manager Pro v2.13.0
 
 A colourful, offline app for garment factory owners. It covers workers, attendance, piece-rate production, worker payments with receipts, **sales bills with customer dues**, **inventory (stock / raw material) with a profit dashboard**, an **Expense Ledger** of every expense, and a cashbook. It works on Android, iPhone and Windows/Mac, in English or हिन्दी.
 
 **No login.** All data is saved on the device, and you can switch on encrypted sync between your own devices. **₹0 cost**, and it works with no internet once opened.
 
 ![PC dashboard](./pc-dashboard.png)
+
+## What's new in 2.13.0
+- **Choose the graph on every dashboard** from a drop-down. Home, Factory, Personal and Total Expenses, Sales and Profit can be seen as cards, bar graph, line graph, pie or table.
+- A tap on a bar, a part of the pie or a line of the table opens its entries. On the line graph, tap a day and then "View entries".
+- Sales can be seen by customer or by item. Profit can be seen by profit, sales or purchases.
+- All other graphs (production, payments, attendance, reports) have a small drop-down for bar, line, pie or table, where that type suits the figures.
+- Each dashboard remembers its graph on that phone or PC. Records and calculations have not changed.
+
+## What's new in 2.12.0
+- **Calculator in every amount, rate and quantity field.** Type `250+180` and press Enter: the field shows 430. It works with + − × ÷, % and brackets. `1000-10%` gives 900.
+- The first Enter works out the sum, the next one saves. A sum that is not finished is never saved.
+- On a phone, + − × ÷ and = appear under the field and the number keyboard stays open. The calculator button opens a full keypad.
+- Optional: write the sum in Notes (Settings, off at first).
 
 ## What's new in 2.11.0
 <img src="./pc-expenses.png" alt="Expense dashboard with category cards (sample data)" width="600">

@@ -51,6 +51,7 @@ export function render(v, ctx) {
     </div>
     <div class="stack">
       <section class="card" id="moneyCard"><div class="card-head"><h2>💼 ${t('paidFromOption')}</h2></div>
+        <div class="switch-row"><span>${t('cxNotes')}<small class="hint" style="display:block">${t('cxNotesHint')}</small></span><label class="switch"><input type="checkbox" id="swCalcNotes" ${s.calcNotes ? 'checked' : ''} aria-label="${esc(t('cxNotes'))}"><span></span></label></div>
         <div class="switch-row"><span>${t('paidFromOption')}</span><label class="switch"><input type="checkbox" id="swPaidFrom" ${s.showPaidFrom ? 'checked' : ''} aria-label="${esc(t('paidFromOption'))}"><span></span></label></div>
         <p class="hint" style="margin-top:6px">${t('paidFromOptionHint')}</p>
         ${s.showPaidFrom ? `<div class="field" style="margin-top:12px"><label>${t('defaultWallet')}</label>${walletSeg('defWallet', s.defaultWallet === 'factory' ? 'factory' : 'owner', 'pay')}</div>
@@ -139,6 +140,7 @@ export function render(v, ctx) {
     el.innerHTML = `${t('storage')}: ${(est.usage / 1048576).toFixed(1)} MB used · Protected storage: <b>${persisted ? 'on ✓' : 'not granted — install the app and keep backups'}</b> · Last backup: <b>${b.last ? new Date(b.last).toLocaleString() : 'never'}</b>`;
   });
 
+  v.querySelector('#swCalcNotes').onchange = async (e) => { await S.repo.saveSettings({ calcNotes: e.target.checked }); ctx.refreshShell?.(); toast(e.target.checked ? '✓ ' + t('cxNotes') : 'OK', 'good'); };
   v.querySelector('#swPaidFrom').onchange = async (e) => { await S.repo.saveSettings({ showPaidFrom: e.target.checked }); ctx.refreshShell?.(); toast(e.target.checked ? '✓ ' + t('paidFromOption') : t('paidFromOption') + ' — off', 'good'); };
   v.querySelectorAll('[name=defWallet]').forEach((r) => { r.onchange = async () => { await S.repo.saveSettings({ defaultWallet: r.value }); S.settings.defaultWallet = r.value; if (S.ui.tracker) S.ui.tracker.wallet = r.value; toast(r.value === 'owner' ? `👤 ${t('myPocket')}` : `🏭 ${t('factoryCash')}`, 'good'); }; });
   const prof = v.querySelector('#profile');

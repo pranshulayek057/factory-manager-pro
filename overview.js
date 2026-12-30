@@ -8,7 +8,8 @@ import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
 import { expenseForm } from './expenses.js';
 import { trackerHtml, bindTracker } from './tracker.js';
-import { saleForm } from './sales.js';
+import { saleForm, salesView } from './sales.js';
+import { expenseView } from './expdash.js';
 import { randomQuote } from './quotes.js';
 import { getLang } from './i18n.js';
 
@@ -73,6 +74,7 @@ export function render(v, ctx) {
     ${attention(AD, active.length - new Set(att.map((a) => a.workerId)).size, active.length)}
     ${duesCard(AD)}
     ${trackerHtml(S)}
+    ${ledgerM.totals.total || salesM.count ? `<section class="card" id="hvCard" style="margin-bottom:18px"><div class="card-head"><h2>${t('vwMonth')}</h2></div><div id="hv"></div></section>` : ''}
     <div class="kpis">
       ${kpi(t('salesToday'), money(salesT.billed), `${t('salesMonth')}: ${money(salesM.billed)}`, 'accent', 'bag')}
       ${kpi(t('toReceive'), money(dues.totalDue), `${dues.rows.filter((r) => r.due > 0).length} ${t('customers').toLowerCase()}`, dues.totalDue ? 'warn' : '', 'clock')}
@@ -107,6 +109,10 @@ export function render(v, ctx) {
     <p class="thanks-note"><span class="h" aria-hidden="true">❤️</span>${esc(t('specialThanks'))}<span class="h" aria-hidden="true">❤️</span></p>`;
 
   bindTracker(v, ctx);
+  const drawHv = (fresh) => { // this month: expenses or sales, in the graph the user picked
+    let h = v.querySelector('#hv'); if (!h) return; if (fresh) { const n = document.createElement('div'); n.id = 'hv'; h.replaceWith(n); h = n; } const set = (S.ui.hv ||= ledgerM.totals.total ? 'exp' : 'sale');
+    (set === 'exp' ? expenseView : salesView)(h, ctx, { key: 'home', from: mr.from, to: mr.to, sets: [['exp', t('vwExp')], ['sale', t('sales')]], set, onSet: (x) => { S.ui.hv = x; drawHv(true); } });
+  }; drawHv();
   const qc = v.querySelector('#quote');
   const shuffle = () => { qc.classList.add('swap'); ctx.fx.select(); setTimeout(() => { qc.innerHTML = quoteInner(randomQuote(getLang())); qc.classList.remove('swap'); }, 220); };
   qc.onclick = shuffle; qc.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); shuffle(); } };
@@ -127,7 +133,7 @@ export function render(v, ctx) {
       options: { scales: { y: { beginAtZero: true, grid: { color: 'transparent' } }, y1: { position: 'right', beginAtZero: true, grid: { display: false } }, x: { grid: { display: false } } } },
     });
   }
-  if (expM.count) chart('ovSplit', { type: 'doughnut', data: { labels: expM.byMode.map((m) => m.key), datasets: [{ data: expM.byMode.map((m) => m.total / 100), backgroundColor: palette() }] }, options: { cutout: '68%' } });
+  if (expM.count) chart('ovSplit', { type: 'doughnut', data: { labels: expM.byMode.map((m) => m.key), datasets: [{ rupee: true, data: expM.byMode.map((m) => m.total / 100), backgroundColor: palette() }] }, options: { cutout: '68%' } });
 }
 const quoteInner = (q) => `<span class="q-emoji" aria-hidden="true">${q.emoji}</span><div class="q-text"><small>${esc(t('quoteOfDay'))}</small><p>${esc(q.text)}</p></div>`;
 const CRUMB_DATE = () => new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
