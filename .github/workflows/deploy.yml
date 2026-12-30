@@ -1,0 +1,58 @@
+# Puts the app live after every upload. Two servers are asked at once; the first one free does the work.
+name: Publish app
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: # a newer upload replaces an older one that is still waiting
+  group: publish-app
+  cancel-in-progress: true
+jobs:
+  publish:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: https://pranshulayek057.github.io/factory-manager-pro/
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep files exactly as uploaded
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - name: Is this still needed?
+        id: need
+        env:
+          OS: ${{ matrix.os }}
+        run: |
+          live() { curl -fsS -m 15 "https://pranshulayek057.github.io/factory-manager-pro/deploy.txt?t=$(date +%s)" 2>/dev/null | tr -d '\r\n' || true; }
+          go=true
+          # The second server gives the first one time to finish
+          tries=1; if [ "$OS" = "windows-latest" ]; then tries=8; fi
+          for i in $(seq 1 $tries); do
+            if [ "$(live)" = "$GITHUB_SHA" ]; then go=false; break; fi
+            if [ "$i" -lt "$tries" ]; then sleep 15; fi
+          done
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ -n "$head" ] && [ "$head" != "$GITHUB_SHA" ]; then go=false; fi
+          echo "$GITHUB_SHA" > deploy.txt
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "Publish from here: $go"
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.need.outputs.go == 'true'
+        with:
+          name: app-${{ matrix.os }}
+          path: .
+      - uses: actions/deploy-pages@v5
+        if: steps.need.outputs.go == 'true'
+        with:
+          artifact_name: app-${{ matrix.os }}
