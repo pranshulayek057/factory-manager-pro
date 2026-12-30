@@ -4,9 +4,10 @@ import * as C from './calc.js';
 import { toPaise, fromPaise } from './money.js';
 import { esc, isoMonth, uuid, addDays } from './util.js';
 import { t, getLang, statusLabel } from './i18n.js';
-import { modal, toast, opt, field, icon, emptyState, avatar } from './dom.js';
+import { modal, toast, opt, field, icon, emptyState, avatar, download } from './dom.js';
 import { money, ui, bindFilters, monthRange, csvButton, bindCsv, kpi, today, walletField, bindWallet, defaultWallet } from './common.js';
-import { slipModel, slipCanvas, downloadSlip, downloadAllSlips, printSlip, slipWhatsApp, shareSlip } from './slip.js';
+import { slipModel, slipText } from './slip.js';
+import { paperWindow, slipPaper, papersPdf, paperStyle } from './paper.js';
 import { celebrate } from './tracker.js';
 
 export const monthLabel = (ym) => new Date(`${ym}-01T00:00`).toLocaleDateString(getLang() === 'hi' ? 'hi-IN' : 'en-IN', { month: 'long', year: 'numeric' });
@@ -57,7 +58,7 @@ export function render(v, ctx) {
   v.querySelectorAll('[data-slip]').forEach((b) => { b.onclick = () => slipModal(ctx, S.workerMap[b.dataset.slip], ym); });
   v.querySelector('#allSlips').onclick = async (e) => {
     const b = e.currentTarget; b.disabled = true;
-    try { await downloadAllSlips(withWork.map(({ w, s }) => slipModel(w, ym, s, S.settings, monthLabel(ym))), ym); toast(t('salAllDone').replace('{n}', withWork.length), 'good'); } catch (err) { toast(err.message, 'bad'); } finally { b.disabled = false; }
+    try { download(`Salary_Slips_${ym}.pdf`, await papersPdf(withWork.map(({ w, s }) => slipPaper(S, w, slipModel(w, ym, s, S.settings, monthLabel(ym)))), paperStyle(S.settings))); toast(t('salAllDone').replace('{n}', withWork.length), 'good'); } catch (err) { toast(err.message, 'bad'); } finally { b.disabled = false; }
   };
   bindCsv(v, 'sal', `salary_${ym}.csv`, ['Month', 'Worker ID', 'Worker', 'Present days', 'Earnings', 'Deductions', 'Net salary', 'Previous balance', 'Advance', 'Paid', 'Left to pay'],
     () => rows.map(({ w, s }) => [ym, w.code, w.name, s.att.present, fromPaise(s.gross), fromPaise(s.deductions), fromPaise(s.net), fromPaise(s.opening), fromPaise(s.advances), fromPaise(s.paid), fromPaise(s.balance)]));
@@ -121,21 +122,5 @@ function payForm(ctx, w, ym) {
 export async function slipModal(ctx, w, ym) {
   const { S } = ctx; if (!w) return;
   const m = slipModel(w, ym, C.salaryMonth(w, ym, S.data, { now: isoMonth() }), S.settings, monthLabel(ym));
-  const md = modal({
-    title: `${t('salSlip')} · ${w.name}`,
-    body: `<div style="text-align:center"><img class="receipt-preview" id="slImg" alt="${esc(t('salSlip'))}" style="width:100%;max-width:460px"></div>`,
-    foot: `<button type="button" class="btn" data-a="pdf">${icon('download')} PDF</button><button type="button" class="btn" data-a="png">${icon('download')} PNG</button><button type="button" class="btn" data-a="jpg">${icon('download')} JPG</button>
-      <button type="button" class="btn" data-a="print">${icon('print')} ${t('print')}</button><button type="button" class="btn accent" data-a="wa">${t('whatsapp')}</button><button type="button" class="btn primary" data-a="share">${icon('share')} ${t('shareBtn')}</button>`,
-  });
-  md.el.querySelector('#slImg').src = (await slipCanvas(m, 1.6)).toDataURL('image/png');
-  let busy = false;
-  md.el.querySelector('.modal-foot').addEventListener('click', async (e) => {
-    const a = e.target.closest('[data-a]')?.dataset.a; if (!a || busy) return; busy = true;
-    try {
-      if (a === 'pdf' || a === 'png' || a === 'jpg') await downloadSlip(m, a);
-      if (a === 'print') await printSlip(m);
-      if (a === 'wa') { await downloadSlip(m, 'png'); slipWhatsApp(m); toast(t('salWaNote')); }
-      if (a === 'share') await shareSlip(m);
-    } catch (err) { toast(err.message, 'bad'); } finally { busy = false; }
-  });
+  await paperWindow(ctx, { paper: slipPaper(S, w, m), title: `${t('salSlip')} · ${w.name}`, text: slipText(m), mobile: m.mobile, imgId: 'slImg' }).shown;
 }

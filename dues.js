@@ -3,12 +3,13 @@
 import * as C from './calc.js';
 import { esc } from './util.js';
 import { t } from './i18n.js';
-import { modal, toast, icon, emptyState, avatar } from './dom.js';
+import { modal, toast, icon, emptyState, avatar, download, ensureJsPdf } from './dom.js';
 import { money, ui, tabs, bindTabs, today } from './common.js';
 import { receiveForm } from './sales.js';
 import { paymentForm } from './payments.js';
 import { payForm } from './inventory.js';
-import { openWhatsApp, statementWhatsappText, downloadStatement, shareStatement } from './receipts.js';
+import { statementPdf, statementWhatsappText, openWhatsApp } from './receipts.js';
+import { statementPaper, paperWindow, paperStyle, downloadPaper, sharePaper } from './paper.js';
 
 const KIND = () => ({ customer: ['🧑‍💼', t('customer')], worker: ['👷', t('workerKind')], supplier: ['🚚', t('supplier')], advance: ['↩️', t('advanceKind')] });
 const ageCls = (a) => (a > 30 ? 'old' : a > 7 ? 'mid' : 'new');
@@ -115,6 +116,12 @@ export function statementModal(ctx, who) {
   const { S } = ctx;
   const m = statementModel(S, who);
   if (!m.rows.length) { toast('No entries for this person yet'); return; }
+  const paper = statementPaper(S, m); const long = m.rows.length + m.dueItems.length > 60; // a very long account keeps the plain table PDF, with every entry
+  const pdf = async (share) => {
+    const st = paperStyle(S.settings); const text = statementWhatsappText(m); if (!long) { await (share ? sharePaper(paper, st, text) : downloadPaper(paper, st, 'pdf')); return; }
+    await ensureJsPdf(); const blob = statementPdf(m).output('blob'); const data = { files: [new File([blob], `${paper.file}.pdf`, { type: 'application/pdf' })], title: m.title, text };
+    if (share && navigator.canShare?.(data)) { try { await navigator.share(data); } catch (e) { if (e.name !== 'AbortError') throw e; } } else { download(`${paper.file}.pdf`, blob); if (share) toast(t('salNoShare')); }
+  };
   const dlg = modal({
     title: `📄 ${t('statement')} · ${m.party}`, wide: true,
     body: `<div class="stmt-sum">
@@ -125,16 +132,17 @@ export function statementModal(ctx, who) {
       <h3 style="margin:14px 0 6px">📒 ${t('allEntries')}</h3>
       <div class="table-wrap" style="max-height:340px;overflow:auto"><table><thead><tr><th>${t('date')}</th><th>Details</th><th class="num">${esc(m.cols[0])}</th><th class="num">${esc(m.cols[1])}</th><th class="num">Balance</th></tr></thead><tbody>
         ${m.rows.slice().reverse().map((r) => `<tr><td>${esc(r.date)}</td><td class="small">${esc(r.desc)}</td><td class="num">${r.debit ? money(r.debit) : ''}</td><td class="num" style="color:var(--good)">${r.credit ? money(r.credit) : ''}</td><td class="num"><b>${money(r.balance)}</b></td></tr>`).join('')}</tbody></table></div>
-      <div class="btn-row" style="margin-top:14px">${m.partyPhone ? `<button type="button" class="btn primary" data-a="wa">💬 ${t('whatsapp')}</button>` : ''}<button type="button" class="btn" data-a="share">${icon('share')} ${t('shareBtn')}</button>
+      <div class="btn-row" style="margin-top:14px">${m.partyPhone ? `<button type="button" class="btn primary" data-a="wa">💬 ${t('whatsapp')}</button>` : ''}<button type="button" class="btn" data-a="paper">${icon('print')} ${t('ppOpen')}</button><button type="button" class="btn" data-a="share">${icon('share')} ${t('shareBtn')}</button>
         <button type="button" class="btn" data-a="pdf">${icon('download')} PDF</button><button type="button" class="btn" data-a="png">${icon('download')} Image</button></div>
       <p class="hint">Share the PDF or image on WhatsApp so the person sees every date, item, payment and the balance.</p>`,
   });
   dlg.el.querySelectorAll('[data-a]').forEach((b) => { b.onclick = async () => {
     try {
       if (b.dataset.a === 'wa') openWhatsApp(m.partyPhone, statementWhatsappText(m));
-      if (b.dataset.a === 'share') await shareStatement(m, 'pdf');
-      if (b.dataset.a === 'pdf') await downloadStatement(m, 'pdf');
-      if (b.dataset.a === 'png') await downloadStatement(m, 'png');
+      if (b.dataset.a === 'share') await pdf(true);
+      if (b.dataset.a === 'pdf') await pdf(false);
+      if (b.dataset.a === 'png') await downloadPaper(paper, paperStyle(S.settings), 'png');
+      if (b.dataset.a === 'paper') paperWindow(ctx, { paper, title: `${t('statement')} · ${m.party}`, text: statementWhatsappText(m), mobile: m.partyPhone });
     } catch (e) { toast(e.message, 'bad'); }
   }; });
 }

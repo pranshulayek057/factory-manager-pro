@@ -70,6 +70,7 @@ export function render(v, ctx) {
       <a href="#/expenses" data-q="exp"><span class="q-ico">${icon('receipt')}</span><span>${t('addExpense')}<small>${money(expToday.total)} today</small></span></a>
     </div>
     ${lowItems.length ? `<a class="banner warn" href="#/inventory" style="text-decoration:none">⚠️ <b>${t('lowStock')}:</b> ${lowItems.slice(0, 5).map((r) => `${esc(r.name)} (${fmtQty(r.onHand)} ${esc(r.unit)})`).join(', ')}${lowItems.length > 5 ? ` +${lowItems.length - 5} more` : ''} → ${t('addPurchase')}</a>` : ''}
+    ${attention(AD, active.length - new Set(att.map((a) => a.workerId)).size, active.length)}
     ${duesCard(AD)}
     ${trackerHtml(S)}
     <div class="kpis">
@@ -131,6 +132,13 @@ export function render(v, ctx) {
 const quoteInner = (q) => `<span class="q-emoji" aria-hidden="true">${q.emoji}</span><div class="q-text"><small>${esc(t('quoteOfDay'))}</small><p>${esc(q.text)}</p></div>`;
 const CRUMB_DATE = () => new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 const prodLast30 = (d) => d.production.some((p) => C.activeProd(p) && p.date >= addDays(today(), -29));
+
+// Home: what is still open today. Each line opens its page.
+function attention(AD, left, n) {
+  const old = (l) => l.filter((p) => p.maxAge > 30); const a = old(AD.receive); const b = old(AD.pay); const sum = (l) => money(l.reduce((s, p) => s + p.total, 0));
+  const rows = [...(n && left > 0 ? [['calendar', '#f97316', t('atAtt').replace('{n}', left), '#/attendance']] : []), ...(a.length ? [['clock', '#0ea5e9', t('atRecv').replace('{n}', a.length).replace('{a}', sum(a)), '#/dues']] : []), ...(b.length ? [['wallet', '#ec4899', t('atPay').replace('{n}', b.length).replace('{a}', sum(b)), '#/dues']] : [])];
+  return rows.length ? `<section class="card at-card" id="attention"><h2>${esc(t('atTitle'))}</h2>${rows.map(([i, c, x, h]) => `<a class="at-row" href="${h}" style="--c:${c}"><span class="xd-ic">${icon(i)}</span><b>${esc(x)}</b>${icon('right')}</a>`).join('')}</section>` : '';
+}
 
 // Home: who still owes you, and whom you still owe — oldest first, highlighted by age.
 function duesCard(AD) {

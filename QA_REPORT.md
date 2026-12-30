@@ -1,5 +1,7 @@
 # QA Test Report — Factory Manager Pro v2.8 (on-device, optional encrypted sync)
 
+**v2.11.0 (30 Dec 2026):** expense dashboard, category pages, filters, date box, receipts, signature, stamp and update note: 91 checks passed at each of 1366 px (dark), 360 px (dark, touch) and 390 px (light, हिन्दी, touch) in Chrome. Real update from v2.10.0 with data: installed by itself, all records unchanged, note shown once, then used offline. Older checks were run again; the ones that read words from the receipt PDF no longer apply, because receipts are now drawn as pictures. Not tested here: a real phone, iPhone, a real printer, live Google sync.
+
 **v2.10.0 (24 Dec 2026):** Salary section and slips: 56 checks passed in Chrome at 390 px and 1366 px (piece-rate and monthly salary, bonus, deduction, part payment, advance, double tap, previous month, delete and restore, balance carried to the next month, linked factory expense total, PDF / PNG / JPG files, Hindi). Not tested on physical phones or printers.
 
 **v2.9.5 (23 Dec 2026):** swipe to close, Back button, typed-entry protection and label links checked with real touch events in Chrome at 390 px, and forms on a 1366 px screen in light and dark. All 14 pages open at phone width with no script errors, missing files or sideways scroll. Not tested on physical phones.

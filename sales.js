@@ -8,7 +8,8 @@ import { itemForm } from './lists.js';
 import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvButton, bindCsv, kpi, today, modeBadge, confirmDelete, undoToast, walletField, bindWallet, walletBadge, defaultWallet, saleBadge, walletOn } from './common.js';
 import { celebrate } from './tracker.js';
 import { statementModal } from './dues.js';
-import { saleBillModel, downloadSaleBill, shareSaleBill, saleWhatsappText, dueReminderText, openWhatsApp } from './receipts.js';
+import { saleBillModel, saleWhatsappText, dueReminderText, openWhatsApp } from './receipts.js';
+import { billPaper, receivedPaper, paperWindow, paperText, paperStyle, downloadPaper, sharePaper } from './paper.js';
 
 const R = (S) => S.data.sale_receipts || [];
 const SALES = (S) => S.data.sales || [];
@@ -277,10 +278,19 @@ export function receiveForm(ctx, { saleId, customer } = {}) {
     onSubmit: async (f) => {
       const amountPaise = toPaise(f.amount.value); if (!Number.isFinite(amountPaise)) throw new Error('Enter a valid amount');
       const d = { txnId, date: f.date.value, amountPaise, mode: f.mode.value, into: f.into.value, notes: f.notes.value };
-      if (saleId) await S.repo.receiveSalePayment({ ...d, saleId }); else await S.repo.receiveFromCustomer({ ...d, customer });
-      celebrate(); toast(`💰 ${money(amountPaise)} ${t('received').toLowerCase()}${f.into.value === 'owner' ? ' · 👤' : ''}`, 'money');
+      const saved = saleId ? [await S.repo.receiveSalePayment({ ...d, saleId })] : await S.repo.receiveFromCustomer({ ...d, customer });
+      celebrate(); toast(`💰 ${money(amountPaise)} ${t('received').toLowerCase()}${f.into.value === 'owner' ? ' · 👤' : ''}`, 'money', { action: t('xdReceipt'), onAction: () => receivedModal(ctx, saved) });
     },
   });
+}
+
+// ---------------------------------------------------------------- receipt for money received
+export async function receivedModal(ctx, list) {
+  const { S } = ctx; const sales = await S.repo.all('sales'); const rcpts = await S.repo.all('sale_receipts');
+  const bills = Object.fromEntries(sales.map((s) => [s.id, s])); const b = bills[list[0].saleId];
+  const left = C.customerDues(sales, rcpts).rows.find((c) => c.key === C.customerKey(b?.customerName || list[0].customerName))?.due || 0;
+  const paper = receivedPaper(S, list, bills, left);
+  paperWindow(ctx, { paper, title: `${t('ppReceived')} · ${money(list.reduce((s, r) => s + r.amountPaise, 0))}`, text: paperText(paper), mobile: b?.customerPhone || '' });
 }
 
 // ---------------------------------------------------------------- bill view
@@ -295,6 +305,7 @@ export async function billModal(ctx, saleId) {
     .map((s) => ({ billNo: s.billNo, date: s.date, due: Math.max(0, C.saleStatus(s, allR).due) })).filter((o) => o.due > 0).sort((a, b) => a.date.localeCompare(b.date));
   const accountDue = Math.max(0, x.due) + otherDues.reduce((t2, o) => t2 + o.due, 0);
   const m = saleBillModel(sale, x, S.settings, { otherDues, accountDue });
+  const paper = billPaper(S, m);
   const dlg = modal({
     title: `🧾 ${sale.billNo}`, wide: true,
     body: `<div class="bill-head"><div><h3>${esc(sale.customerName)}</h3><div class="small muted">${sale.date}${sale.customerPhone ? ` · ${esc(sale.customerPhone)}` : ''}</div></div><div>${saleBadge(x.status)}</div></div>
@@ -307,9 +318,9 @@ export async function billModal(ctx, saleId) {
       ${otherDues.length ? `<div class="prev-dues" id="prevDues"><b>⏳ ${t('previousDues')}</b>${otherDues.map((o) => `<div class="r"><span>${esc(o.billNo)} · ${o.date}</span><b>${money(o.due)}</b></div>`).join('')}
         <div class="r big"><span>${t('totalOutstanding')}</span><b>${money(accountDue)}</b></div><p class="small muted" style="margin:4px 0 0">This is also printed on the PDF / image you share.</p></div>` : ''}
       <h3 style="margin:16px 0 6px">${t('paymentsReceived')}</h3>
-      ${x.receipts.length ? `<div class="mini-list">${x.receipts.map((r) => `<div class="row"><span class="l-ico" style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--good-soft)">💰</span><div style="flex:1;min-width:0"><b>${money(r.amountPaise)}</b><div class="small muted">${r.date} · ${esc(r.mode)} ${walletBadge(r)}</div></div><button type="button" class="btn sm icon del" data-delr="${r.id}" aria-label="${t('delete')}" title="${t('delete')}">${icon('trash')}</button></div>`).join('')}</div>` : `<p class="muted small">No money received yet.</p>`}
+      ${x.receipts.length ? `<div class="mini-list">${x.receipts.map((r) => `<div class="row"><span class="l-ico" style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--good-soft)">💰</span><div style="flex:1;min-width:0"><b>${money(r.amountPaise)}</b><div class="small muted">${r.date} · ${esc(r.mode)} ${walletBadge(r)}</div></div><button type="button" class="btn sm" data-rr="${r.id}" aria-label="${t('xdReceipt')}" title="${t('xdReceipt')}">${icon('receipt')}</button><button type="button" class="btn sm icon del" data-delr="${r.id}" aria-label="${t('delete')}" title="${t('delete')}">${icon('trash')}</button></div>`).join('')}</div>` : `<p class="muted small">No money received yet.</p>`}
       <div class="btn-row" style="margin-top:16px">${x.due > 0 ? `<button type="button" class="btn primary" data-act="recv">💰 ${t('receivePayment')}</button>` : ''}
-        <button type="button" class="btn" data-act="wa">💬 ${t('whatsapp')}</button><button type="button" class="btn" data-act="share">${icon('share')} ${t('shareBtn')}</button>
+        <button type="button" class="btn primary" data-act="paper">${icon('print')} ${t('ppOpen')}</button><button type="button" class="btn" data-act="wa">💬 ${t('whatsapp')}</button><button type="button" class="btn" data-act="share">${icon('share')} ${t('shareBtn')}</button>
         <button type="button" class="btn" data-act="pdf">${icon('download')} PDF</button><button type="button" class="btn" data-act="png">${icon('download')} Image</button>
         <button type="button" class="btn" data-act="stmt">📄 ${t('statement')}</button>
         <div class="spacer"></div><button type="button" class="btn" data-act="edit">${icon('edit')} ${t('edit')}</button><button type="button" class="btn danger" data-act="del">${icon('trash')} ${t('delete')}</button></div>`,
@@ -321,14 +332,16 @@ export async function billModal(ctx, saleId) {
     try {
       if (a === 'recv') { dlg.close(); setTimeout(() => receiveForm(ctx, { saleId }), 200); }
       if (a === 'wa') { openWhatsApp(m.mobile, saleWhatsappText(m)); }
-      if (a === 'share') await shareSaleBill(m, 'pdf');
-      if (a === 'pdf') await downloadSaleBill(m, 'pdf');
-      if (a === 'png') await downloadSaleBill(m, 'png');
+      if (a === 'share') await sharePaper(paper, paperStyle(S.settings), saleWhatsappText(m));
+      if (a === 'pdf') await downloadPaper(paper, paperStyle(S.settings), 'pdf');
+      if (a === 'png') await downloadPaper(paper, paperStyle(S.settings), 'png');
+      if (a === 'paper') paperWindow(ctx, { paper, title: `${t('ppBill')} · ${sale.billNo}`, text: saleWhatsappText(m), mobile: m.mobile });
       if (a === 'stmt') { dlg.close(); setTimeout(() => statementModal(ctx, { kind: 'customer', name: sale.customerName }), 200); }
       if (a === 'edit') { dlg.close(); setTimeout(() => saleForm(ctx, sale), 200); }
       if (a === 'del') { dlg.close(); setTimeout(() => deleteSaleFlow(ctx, sale), 200); }
     } catch (e) { toast(e.message, 'bad'); }
   }));
+  f.querySelectorAll('[data-rr]').forEach((b) => { b.onclick = () => { const r = x.receipts.find((y) => y.id === b.dataset.rr); receivedModal(ctx, r.batch ? allR.filter((y) => y.batch === r.batch && C.activeRcpt(y)) : [r]); }; });
   f.querySelectorAll('[data-delr]').forEach((b) => { b.onclick = async () => {
     const r = x.receipts.find((y) => y.id === b.dataset.delr);
     dlg.close();

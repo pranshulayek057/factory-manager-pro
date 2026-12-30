@@ -1,5 +1,6 @@
 // Inventory: stock items (raw material, finished goods…), purchases from suppliers (stock in),
 // produced / used / adjusted stock, supplier dues and a profit dashboard (bought vs sold).
+import { openReceipt } from './expdash.js';
 import * as C from './calc.js';
 import { toPaise, fromPaise, fmtQty } from './money.js';
 import { esc, uuid } from './util.js';
@@ -285,7 +286,7 @@ export function purchaseModal(ctx, moveId) {
         <div class="r big ${s.due > 0 ? 'due' : 'ok'}"><span>${s.due > 0 ? t('stillDue') : '✅ ' + t('statusPaid')}</span><b>${money(Math.max(0, s.due))}</b></div></div>
       ${m.notes ? `<p class="hint" style="margin-top:8px">${esc(m.notes)}</p>` : ''}
       <h3 style="margin:16px 0 6px">${t('paySupplier')}</h3>
-      ${s.payments.length ? `<div class="mini-list">${s.payments.map((e) => `<div class="row"><span style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--bad-soft)">💸</span><div style="flex:1;min-width:0"><b>${money(e.amountPaise)}</b><div class="small muted">${e.date} · ${esc(e.mode)} ${walletBadge(e)}</div></div><button type="button" class="btn sm icon del" data-dele="${e.id}" aria-label="${t('delete')}" title="${t('delete')}">${icon('trash')}</button></div>`).join('')}</div>` : '<p class="muted small">Nothing paid yet.</p>'}
+      ${s.payments.length ? `<div class="mini-list">${s.payments.map((e) => `<div class="row"><span style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--bad-soft)">💸</span><div style="flex:1;min-width:0"><b>${money(e.amountPaise)}</b><div class="small muted">${e.date} · ${esc(e.mode)} ${walletBadge(e)}</div></div><button type="button" class="btn sm" data-rs="${e.id}" aria-label="${t('xdReceipt')}" title="${t('xdReceipt')}">${icon('receipt')}</button><button type="button" class="btn sm icon del" data-dele="${e.id}" aria-label="${t('delete')}" title="${t('delete')}">${icon('trash')}</button></div>`).join('')}</div>` : '<p class="muted small">Nothing paid yet.</p>'}
       <div class="btn-row" style="margin-top:16px">${s.due > 0 ? `<button type="button" class="btn primary" data-a="pay">💸 ${t('paySupplier')}</button>` : ''}${m.supplierPhone ? `<button type="button" class="btn" data-a="wa">💬 ${t('whatsapp')}</button>` : ''}
         <div class="spacer"></div><button type="button" class="btn" data-a="edit">${icon('edit')} ${t('edit')}</button><button type="button" class="btn danger" data-a="del">${icon('trash')} ${t('delete')}</button></div>`,
   });
@@ -297,6 +298,7 @@ export function purchaseModal(ctx, moveId) {
     if (a === 'del') go(() => deleteMoveFlow(ctx, m));
     if (a === 'wa') openWhatsApp(m.supplierPhone, `Namaste ${m.supplier} 🙏\nPurchase ${m.billRef || ''} on ${m.date}: ${m.itemName} ${fmtQty(m.qty)} ${m.unit} = ${money(m.amountPaise)}\nPaid: ${money(s.paid)}${s.due > 0 ? `\nBalance: ${money(s.due)}` : ''}`);
   }; });
+  dlg.el.querySelectorAll('[data-rs]').forEach((b) => { b.onclick = () => openReceipt(ctx, s.payments.find((x) => x.id === b.dataset.rs)); });
   dlg.el.querySelectorAll('[data-dele]').forEach((b) => { b.onclick = () => go(async () => {
     const e = s.payments.find((x) => x.id === b.dataset.dele);
     const reason = await confirmDelete(t('delete'), `Delete the ${money(e.amountPaise)} paid on ${e.date} to ${esc(m.supplier || 'the supplier')}? The purchase will show it as due again.`);
@@ -323,8 +325,8 @@ export function payForm(ctx, { moveId, supplier } = {}) {
     onOpen: (f) => { bindWallet(f); f.querySelector('[data-full]').onclick = () => { f.amount.value = fromPaise(due); }; },
     onSubmit: async (f) => {
       const amountPaise = toPaise(f.amount.value); if (!Number.isFinite(amountPaise)) throw new Error('Enter a valid amount');
-      await S.repo.paySupplier({ txnId, moveId, supplier, date: f.date.value, amountPaise, mode: f.mode.value, paidFrom: f.paidFrom.value, notes: f.notes.value });
-      celebrate(); toast(`💸 ${money(amountPaise)} paid to supplier`, 'money');
+      const saved = await S.repo.paySupplier({ txnId, moveId, supplier, date: f.date.value, amountPaise, mode: f.mode.value, paidFrom: f.paidFrom.value, notes: f.notes.value });
+      celebrate(); toast(`💸 ${money(amountPaise)} paid to supplier`, 'money', saved.length ? { action: t('xdReceipt'), onAction: () => openReceipt(ctx, saved[0]) } : {});
     },
   });
 }

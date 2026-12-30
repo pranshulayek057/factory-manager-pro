@@ -1,4 +1,5 @@
-import { esc } from './util.js';
+import { esc, isoDate } from './util.js';
+import { paperStyle, designPicker, syncPicker, paperCanvas, billPaper, signatureForm } from './paper.js';
 import { exportBackup, restoreBackup } from './backup.js';
 import { LABOUR_CATEGORY } from './calc.js';
 import { t, setLang, getLang } from './i18n.js';
@@ -63,6 +64,15 @@ export function render(v, ctx) {
         ${s.logo ? `<div class="full btn-row"><img src="${esc(s.logo)}" alt="Logo" style="width:56px;height:56px;border-radius:14px;object-fit:contain;background:#fff;border:1px solid var(--line)"><button type="button" class="btn sm danger" id="rmLogo">Remove logo</button></div>` : ''}
         <p class="hint full">Shown in the sidebar and on every receipt.</p>
       </div><div class="btn-row" style="margin-top:16px"><div class="spacer"></div><button class="btn primary">${t('save')}</button></div></form>
+
+      <section class="card" id="paperCard"><div class="card-head"><h2>${icon('receipt').replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}${t('ppCard')}</h2></div>
+        <p class="hint" style="margin:0 0 10px">${t('ppCardHint')}</p>${designPicker(paperStyle(s))}
+        <div class="pp-view small"><img class="receipt-preview" id="ppPrev" alt="${esc(t('ppDesign'))}"></div>
+        <div class="switch-row"><span>${t('ppWords')}</span><label class="switch"><input type="checkbox" id="ppWordsSw" ${s.paperWords !== false ? 'checked' : ''} aria-label="${esc(t('ppWords'))}"><span></span></label></div>
+        <h3 style="margin:16px 0 4px">${t('ppMySign')}</h3><p class="hint" style="margin:0 0 10px">${t('sgProfile')}</p>
+        <div class="sg-box" id="sgBox">${s.signature ? `<img src="${esc(s.signature)}" alt="${esc(t('ppMySign'))}">` : `<span>${t('sgEmpty')}</span>`}</div>
+        <div class="btn-row" style="margin-top:10px"><button type="button" class="btn soft" id="sgSet">${icon('edit')} ${t(s.signature ? 'sgChange' : 'sgAdd')}</button>${s.signature ? `<button type="button" class="btn danger" id="sgDel">${icon('trash')} ${t('sgRemove')}</button>` : ''}</div>
+      </section>
 
       <section class="card" id="lists"><div class="card-head"><h2>${icon('edit').replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}${t('customize')}</h2></div><div id="listEditor"></div></section>
 
@@ -142,6 +152,7 @@ export function render(v, ctx) {
       await ctx.refreshShell();
     } catch (err) { toast(err.message, 'bad'); }
   };
+  paperCard(v.querySelector('#paperCard'), ctx);
   listEditor(v.querySelector('#listEditor'), ctx);
   if (S.ui.lists?.scroll) { S.ui.lists.scroll = false; setTimeout(() => v.querySelector('#lists')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120); }
   v.querySelector('#swSound').onchange = (e) => { ctx.prefs.set('sound', e.target.checked); if (e.target.checked) ctx.fx.success(); };
@@ -408,4 +419,17 @@ function patchConnected(box, st) {
   const eb = box.querySelector('#syncErrBox'); const google = /Google/.test(box.querySelector('.sync-state small')?.textContent || '') || box.querySelector('#bkBox');
   if (eb) { const html = errHtml(st, Boolean(google)); if (eb.innerHTML !== html) { eb.innerHTML = html; bindAgain(box, globalThis.__fmpStore); } }
   const ld = box.querySelector('#syncLastDev'); if (ld && st.lastDevice) { ld.hidden = false; ld.textContent = `${t('lastChangeFrom')}: ${st.lastDevice}`; }
+}
+
+// ---------------------------------------------------------------- receipts and bills: design, words and signature
+function paperCard(card, ctx) {
+  const { S } = ctx; const img = card.querySelector('#ppPrev'); let set = S.settings; let n = 0;
+  const sample = () => billPaper({ settings: set }, { billNo: 'SB-0001', date: isoDate(), customer: 'Anita Stores', mobile: '', items: [{ name: 'Kurta', qty: 40, unit: 'pieces', rate: 42000, total: 1680000 }, { name: 'Shirt', qty: 30, unit: 'pieces', rate: 31000, total: 930000 }], subtotal: 2610000, discount: 0, total: 2610000, received: 2610000, due: 0, payments: [], otherDues: [], notes: '' });
+  const show = async () => { const k = ++n; const u = (await paperCanvas(sample(), { ...paperStyle(set), stamp: true, sign: set.signature || '' }, 1.4)).toDataURL('image/png'); if (k === n && img.isConnected) img.src = u; };
+  const save = async (p) => { set = { ...set, ...p }; syncPicker(card, paperStyle(set)); show(); try { await S.repo.saveSettings(p); Object.assign(S.settings, p); } catch (e) { toast(e.message, 'bad'); } };
+  card.addEventListener('click', (e) => { const b = e.target.closest('[data-pd],[data-pc]'); if (!b) return; if (b.dataset.pd) save({ paperDesign: b.dataset.pd }); else save({ paperColour: b.dataset.pc }); });
+  card.querySelector('#ppWordsSw').onchange = (e) => save({ paperWords: e.target.checked });
+  card.querySelector('#sgSet').onclick = () => signatureForm(ctx, () => ctx.rerender());
+  const del = card.querySelector('#sgDel'); if (del) del.onclick = async () => { await S.repo.saveSettings({ signature: '' }); S.settings.signature = ''; toast(t('sgGone')); ctx.rerender(); };
+  show();
 }

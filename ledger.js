@@ -9,6 +9,7 @@ import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvBut
 import { expenseForm } from './expenses.js';
 import { personalForm } from './personal.js';
 import { purchaseModal } from './inventory.js';
+import { expDash } from './expdash.js';
 
 /** Quick periods: [key, label, from, to] */
 function periods() {
@@ -28,11 +29,14 @@ const monthName = (ym) => new Date(`${ym}-01T00:00`).toLocaleDateString('en-IN',
 
 export function render(v, ctx) {
   const { S } = ctx;
-  const st = ui(S, 'ledger', { tab: 'timeline', kind: '', cat: '', wallet: '', ...monthRange() });
+  const st = ui(S, 'ledger', { view: 'dash', tab: 'timeline', kind: '', cat: '', wallet: '', ...monthRange() });
   if (!walletOn()) st.wallet = '';
+  const sw = `<div class="tabs" role="tablist">${[['dash', t('dashboard')], ['all', t('xdAllEntries')]].map(([k, l]) => `<button role="tab" type="button" data-lv="${k}" class="${st.view === k ? 'active' : ''}" aria-selected="${st.view === k}">${esc(l)}</button>`).join('')}</div>`;
+  const bindSw = () => v.querySelectorAll('[data-lv]').forEach((b) => { b.onclick = () => { st.view = b.dataset.lv; ctx.rerender(); }; });
+  if (st.view === 'dash') { v.innerHTML = `${sw}<div id="xdash"></div>`; bindSw(); expDash(v.querySelector('#xdash'), ctx, ''); return; }
   const L = C.expenseLedger(S.data, { from: st.from, to: st.to, kind: st.kind, category: st.cat, wallet: st.wallet });
   const T = L.totals;
-  v.innerHTML = `
+  v.innerHTML = `${sw}
     <div class="card">
       <div class="period-chips" role="group" aria-label="Period">${periods().map(([k, label, from, to]) => `<button type="button" class="chip ${st.from === from && st.to === to ? 'on' : ''}" data-period="${k}">${esc(label)}</button>`).join('')}</div>
       <div class="toolbar">${rangeFields(st)}
@@ -55,7 +59,7 @@ export function render(v, ctx) {
       ${tabs(st, [['timeline', `🕒 ${t('timeline')}`], ['cats', `🗂️ ${t('byCategory')}`], ['trend', `📈 ${t('trend')}`]])}
       <div id="lgBody"></div>
     </div>`;
-  bindTabs(v, st, ctx.rerender); bindFilters(v, st, ctx.rerender);
+  bindSw(); bindTabs(v, st, ctx.rerender); bindFilters(v, st, ctx.rerender);
   v.querySelectorAll('[data-period]').forEach((b) => { b.onclick = () => { const p = periods().find((x) => x[0] === b.dataset.period); st.from = p[2]; st.to = p[3]; ctx.fx?.select?.(); ctx.rerender(); }; });
   v.querySelector('#lgBiz').onclick = () => expenseForm(ctx);
   v.querySelector('#lgPers').onclick = () => personalForm(ctx);

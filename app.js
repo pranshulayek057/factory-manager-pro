@@ -1,4 +1,5 @@
 // Factory Manager Pro — app shell (no login: all data lives on this device), routing, themes, install.
+import { installDateBox } from './datebox.js';
 import { LocalStore, COLLECTIONS, NS } from './db.js';
 import { Repo } from './repo.js';
 import { debounce, esc, isoDate } from './util.js';
@@ -10,7 +11,7 @@ import { installGlobalFeedback, fx, prefs } from './feedback.js';
 import { Lock, showLockScreen } from './lock.js';
 import { buildFx, fillHeroFx, wireFx, FESTS } from './fest.js';
 
-export const APP_VERSION = '2.10.0';
+export const APP_VERSION = '2.11.0';
 import { VIEWS } from './views.js';
 import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
@@ -316,6 +317,16 @@ const ctx = () => ({ S, store, t, fx, prefs, APP_VERSION, openLook: () => openLo
 const CRUMB = { overview: () => new Date().toLocaleDateString(getLang() === 'hi' ? 'hi-IN' : 'en-IN', innerWidth < 600 ? { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) };
 const ORDER = ['overview', 'dues', 'attendance', 'production', 'payments', 'salary', 'sales', 'inventory', 'expenseLedger', 'myMoney', 'factoryExpenses', 'personalExpenses', 'reports', 'workers', 'settings'];
 let lastRoute = null;
+/* Summary cards open the page or list that they are about. */
+const CARD_GO = { toReceive: '#/dues', outstanding: '#/dues', payableSuppliers: '#/dues', workersOwed: '#/dues', totalSpent: '#/ledger', moneyOut: '#/ledger', todayExp: '#/expenses', split: '#/expenses', personalExpenses: '#/personal', factoryExpenses: '#/expenses', salesToday: '#/sales', salesBilled: '#/sales', moneyIn: '#/sales', stockValue: '#/inventory', activeWorkers: '#/workers', todayPresent: '#/attendance', todayAbsent: '#/attendance', prodQty: '#/production', earnings: '#/production', totalPaid: '#/payments' };
+function linkCards(v, k) {
+  const here = `#/${ROUTES[k]}`; const by = Object.fromEntries(Object.entries(CARD_GO).map(([a, b]) => [t(a), b]));
+  v.querySelectorAll('.kpis > .kpi').forEach((c) => {
+    const l = c.querySelector('.label')?.textContent; let go = by[l]; let fn = go && go !== here ? () => { location.hash = go; } : null;
+    if (k === 'sales' && l === t('stillDue') && S.ui.sales) fn = () => { S.ui.sales.status = S.ui.sales.status === 'open' ? '' : 'open'; renderView(false); };
+    if (!fn) return; c.classList.add('go'); c.tabIndex = 0; c.setAttribute('role', 'button'); c.onclick = fn; c.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } };
+  });
+}
 export function renderView(animate = true) {
   if (!S.repo) return;
 
@@ -335,7 +346,7 @@ export function renderView(animate = true) {
     VIEWS[ROUTES[k]].render(v, ctx());
     if (!window.__fmpReady) window.__fmpReady = Math.round(performance.now());
   } catch (e) { console.error(e); v.innerHTML = `<div class="banner bad">Display error: ${esc(e.message)}</div>`; }
-  fillHeroFx(v); renderFestBar();
+  linkCards(v, k); fillHeroFx(v); renderFestBar();
   document.documentElement.classList.toggle('fmp-heavy', v.querySelectorAll('tr, .ledger-row, .att-row, .list-row, .bin-item').length > 150);
   if (keep) { const el = v.querySelector(`[data-f="${keep.f}"]`); if (el) { el.focus({ preventScroll: true }); try { if (keep.s !== null && keep.s !== undefined) el.setSelectionRange(keep.s, keep.e); } catch { /* date/select */ } } }
   linkLabels(v);
@@ -397,6 +408,7 @@ function promote(worker) {
 function applyUpdate() { whenFree(reloadForUpdate); } // the new version is now in control
 /* what changed: shown once after each update */
 const WN = {
+  '2.11.0': {"en": ["New expense dashboard. Tap any category, day, month or entry to see its details, or filter to see where you spent the most.", "Three new designs for receipts and bills: Royal, Gold border and Modern ticket. Choose yours in Settings.", "Receipts for everything: salary, worker payments, sale bills, money received, expenses and supplier payments.", "Salary receipts show present, absent and half days. Add your signature and a stamp if you need them.", "New date box: it closes by itself after you choose the date."], "hi": ["खर्च का नया डैशबोर्ड। किसी भी श्रेणी, दिन, महीने या एंट्री पर टैप करके पूरी जानकारी देखें, या फ़िल्टर से देखें कि सबसे ज़्यादा खर्च कहाँ हुआ।", "रसीद और बिल के तीन नए डिज़ाइन: रॉयल, गोल्ड बॉर्डर और मॉडर्न टिकट। सेटिंग्स में चुनें।", "हर चीज़ की रसीद: वेतन, कारीगर भुगतान, बिक्री बिल, प्राप्त राशि, खर्च और सप्लायर भुगतान।", "वेतन रसीद पर उपस्थित, अनुपस्थित और आधे दिन दिखते हैं। ज़रूरत हो तो हस्ताक्षर और मुहर भी लगाएँ।", "नया तारीख बॉक्स: तारीख चुनते ही अपने-आप बंद हो जाता है।"]},
   '2.10.0': { en: ['New Salary section: see month by month what each worker earned, what was given and what is left to pay.', 'Salary slip as PDF, PNG or JPG. Print it or send it on WhatsApp. All slips of a month can be saved in one PDF.', 'Workers with a fixed monthly salary: enter the amount once in the worker form. Bonus and deduction are in the same payment form.', 'Every salary paid is added to Factory Expenses by itself.'], hi: ['नया वेतन सेक्शन: हर महीने देखें कि किस कारीगर की कितनी कमाई हुई, कितना दिया और कितना बाकी है।', 'वेतन पर्ची PDF, PNG या JPG में। प्रिंट करें या WhatsApp पर भेजें। महीने की सभी पर्चियाँ एक PDF में भी मिलती हैं।', 'तय मासिक वेतन वाले कारीगर: राशि एक बार कारीगर के फ़ॉर्म में भरें। बोनस और कटौती भुगतान के उसी फ़ॉर्म में हैं।', 'दिया गया हर वेतन अपने-आप फैक्ट्री खर्च में जुड़ता है।'] },
   '2.9.5': { en: ['Swipe down to close: Quick add, Look & feel and every form now follow your finger and slide away smoothly. Swipe left to close the side menu.', 'The phone Back button now closes the open form or menu first.', 'An entry you are typing is no longer lost if you tap outside the form by mistake.', 'Tap a label (for example Amount) to go straight to its box.'], hi: ['नीचे स्वाइप करके बंद करें: Quick add, Look & feel और हर फ़ॉर्म अब उंगली के साथ आसानी से नीचे चला जाता है। साइड मेन्यू बाईं ओर स्वाइप करके बंद करें।', 'फ़ोन का Back बटन अब पहले खुला फ़ॉर्म या मेन्यू बंद करता है।', 'भरते समय ग़लती से फ़ॉर्म के बाहर टैप होने पर अब एंट्री नहीं हटेगी।', 'किसी लेबल (जैसे राशि) पर टैप करें, सीधे उसके बॉक्स में पहुँच जाएँगे।'] },
   '2.9.4': { en: ['Updates now install by themselves. After each update, this note shows what changed.'], hi: ['अब अपडेट अपने-आप लग जाते हैं। हर अपडेट के बाद यहाँ दिखेगा कि क्या बदला।'] },
@@ -407,10 +419,14 @@ function whatsNew() {
   let seen = ''; try { seen = localStorage.getItem('fmp.seenVer') || ''; localStorage.setItem('fmp.seenVer', APP_VERSION); } catch { return; }
   let fresh = false; try { fresh = !!sessionStorage.getItem('fmp.justUpdated'); sessionStorage.removeItem('fmp.justUpdated'); } catch { /* */ }
   if (!(seen ? verGt(APP_VERSION, seen) : fresh)) return;
-  const hi = getLang() === 'hi', list = Object.keys(WN).filter((v) => (!seen || verGt(v, seen)) && !verGt(v, APP_VERSION)).sort((a, b) => (verGt(a, b) ? -1 : 1)).flatMap((v) => WN[v][hi ? 'hi' : 'en']).slice(0, 8);
+  const hi = getLang() === 'hi', list = Object.keys(WN).filter((v) => (!seen || verGt(v, seen)) && !verGt(v, APP_VERSION)).sort((a, b) => (verGt(a, b) ? -1 : 1)).flatMap((v) => WN[v][hi ? 'hi' : 'en']).slice(0, 6);
   if (!list.length) return;
   const show = () => { if (document.querySelector('.modal-bg')) { setTimeout(show, 1500); return; }
-    modal({ title: `✨ ${hi ? 'अपडेट हो गया' : 'Updated to'} v${APP_VERSION}`, body: `<ul class="wn-list">${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`, foot: '<button type="button" class="btn primary" data-close>OK</button>' }); };
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches; const ics = ['pie', 'filter', 'receipt', 'print', 'calendar', 'edit', 'clock', 'check']; const col = ['#f97316', '#8b5cf6', '#0ea5e9', '#10b981', '#ec4899', '#f59e0b', '#06b6d4', '#22c55e'];
+    const m = modal({ title: t('upTitle'), body: `<div class="up-top"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6l11 9 14-2 5 13 13 5-2 14 9 11-9 11 2 14-13 5-5 13-14-2-11 9-11-9-14 2-5-13-13-5 2-14-9-11 9-11-2-14 13-5 5-13 14 2z" transform="translate(5 1) scale(.9)" fill="#ffc24d"/><path d="M32 51l12 12 25-27" fill="none" stroke="#7c2d12" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg><b>${esc(t('upTitle'))}</b><span>${esc(t('upVer'))} ${APP_VERSION}</span></div>
+      <ul class="up-list">${list.map((x, i) => `<li style="--c:${col[i % 8]};--k:${i}"><span>${icon(ics[i % 8])}</span><p>${esc(x)}</p></li>`).join('')}</ul>
+      ${still ? '' : `<div class="up-cf" aria-hidden="true">${Array.from({ length: 26 }, (_, i) => `<i style="left:${(i * 3.9).toFixed(1)}%;background:${['#ffc24d', '#ffffff', '#22c55e', '#0ea5e9', '#ec4899'][i % 5]};--x:${((i * 37) % 80) - 40}px;--r:${i * 67}deg;animation-delay:${((i * 13) % 10) / 10}s"></i>`).join('')}</div>`}`,
+    foot: `<p class="up-thx"><i aria-hidden="true">❤️</i> <span>${esc(t('upBy'))} <mark>Pranshu Layek</mark> <b class="nw">${esc(t('upThanks'))}</b></span> <i aria-hidden="true">❤️</i></p><button type="button" class="btn primary" data-close>${esc(t('upGo'))}</button>` }); m.el.classList.add('up-modal'); };
   setTimeout(show, 900);
 }
 export async function checkForUpdate() {
@@ -473,7 +489,7 @@ async function boot() {
   await loadData();
   renderShell();
   renderView(true);
-  watchScrollers();
+  watchScrollers(); installDateBox();
   startSync();
   if (signInNote) { setTimeout(() => { toast(...signInNote); document.getElementById('syncCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 500); }
   whatsNew();

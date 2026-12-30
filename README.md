@@ -1,10 +1,25 @@
-# Factory Manager Pro v2.10.0
+# Factory Manager Pro v2.11.0
 
 A colourful, offline app for garment factory owners. It covers workers, attendance, piece-rate production, worker payments with receipts, **sales bills with customer dues**, **inventory (stock / raw material) with a profit dashboard**, an **Expense Ledger** of every expense, and a cashbook. It works on Android, iPhone and Windows/Mac, in English or हिन्दी.
 
 **No login.** All data is saved on the device, and you can switch on encrypted sync between your own devices. **₹0 cost**, and it works with no internet once opened.
 
 ![PC dashboard](./pc-dashboard.png)
+
+## What's new in 2.11.0
+<img src="./pc-expenses.png" alt="Expense dashboard with category cards (sample data)" width="600">
+
+- **Expense dashboard** in Total, Factory and Personal Expenses: month total against last month, a running total line, category cards, share ring, day calendar, last six months and biggest expenses. Tap any of them to open its entries. The old lists are still there in the second tab.
+- **Category page**: every entry of a category by date, highest or lowest, with the total of the last six months.
+- **Filter** by mode, paid from, amount and one or more categories (ranked by amount). Back, ✕ and Cancel leave the old filter unchanged.
+- **Three designs for receipts and bills**: Royal (4 colours), Gold border and Modern ticket. Choose in Settings → Receipts and bills, or in the receipt window. The same design is used for PNG, JPG, PDF, print and share.
+- **Receipts for everything**: worker payments, salary slip, sale bill, money received, expense voucher, supplier payment, account statement and month report.
+- Worker receipts show **present, absent, half and off days** from Attendance for monthly workers, the **work paid for** for piece work, or your own note for a custom payment. A day without attendance shows as "Not marked".
+- **Signature** (optional): draw it or upload a photo once in Settings, then turn it on or off on each receipt. On bills the **stamp** follows the balance: Paid, Part paid or Balance due. On a worker's receipt "Paid" means that this payment was made.
+- **Date box**: closes by itself when a date is chosen; date and time close with OK.
+- Home: "Needs your attention today", and the summary cards open their page.
+- New look for the note shown once after each update.
+- Nothing changed in saved data, calculations, sync, backup or the PIN lock.
 
 ## What's new in 2.10.0
 - **Salary** section: month by month, what each worker earned, what was already given and what is left to pay.

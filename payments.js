@@ -5,7 +5,8 @@ import { t } from './i18n.js';
 import { modal, toast, opt, field, icon, emptyState, chart, palette, askReason, avatar } from './dom.js';
 import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, workerOptions, csvButton, bindCsv, kpi, today, nameOf, modeBadge, confirmDelete, undoToast, walletField, bindWallet, walletBadge, defaultWallet } from './common.js';
 import { celebrate } from './tracker.js';
-import { receiptModel, receiptCanvas, downloadReceipt, printReceipt, shareWhatsApp, shareNative } from './receipts.js';
+import { receiptModel, whatsappText } from './receipts.js';
+import { paperWindow, paymentPaper } from './paper.js';
 
 export function render(v, ctx) {
   const { S } = ctx;
@@ -232,20 +233,6 @@ function editPaymentForm(ctx, p) {
 export async function receiptModal(ctx, p) {
   const { S } = ctx;
   const m = receiptModel(p, S.workerMap[p.workerId], S.settings, { production: S.data.production });
-  const md = modal({
-    title: `${t('receipt')} · ${p.receiptNo}`,
-    body: `<div style="text-align:center"><img class="receipt-preview" id="rcImg" alt="Receipt preview" style="width:100%;max-width:420px"></div>`,
-    foot: `<button type="button" class="btn" data-a="pdf">${icon('download')} ${t('downloadPdf')}</button><button type="button" class="btn" data-a="png">${icon('download')} PNG</button><button type="button" class="btn" data-a="jpg">JPG</button>
-      <button type="button" class="btn" data-a="print">${icon('print')} ${t('print')}</button><button type="button" class="btn accent" data-a="wa">${t('whatsapp')}</button><button type="button" class="btn primary" data-a="share">${icon('share')} ${t('shareBtn')}</button>`,
-  });
-  const c = await receiptCanvas(m, 1.5); md.el.querySelector('#rcImg').src = c.toDataURL('image/png');
-  md.el.querySelector('.modal-foot').addEventListener('click', async (e) => {
-    const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
-    try {
-      if (a === 'pdf' || a === 'png' || a === 'jpg') await downloadReceipt(m, a);
-      if (a === 'print') await printReceipt(m);
-      if (a === 'wa') { await downloadReceipt(m, 'png'); shareWhatsApp(m); }
-      if (a === 'share') await shareNative(m, 'pdf');
-    } catch (err) { toast(err.message, 'bad'); }
-  });
+  const paper = paymentPaper(S, p, m);
+  await paperWindow(ctx, { paper, title: `${t('receipt')} · ${p.receiptNo}`, text: whatsappText(m), mobile: m.mobile }).shown;
 }
