@@ -4,7 +4,7 @@ import * as C from './calc.js';
 import { fromPaise } from './money.js';
 import { esc, isoMonth, isoDate, addDays } from './util.js';
 import { t } from './i18n.js';
-import { icon, emptyState, chart, palette, opt, download, ensureJsPdf, catColor, toast } from './dom.js';
+import { icon, emptyState, chart, palette, opt, download, ensureJsPdf, catColor, toast, goTo } from './dom.js';
 import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvButton, bindCsv, kpi, tablePdf, walletBadge, modeBadge, walletOn } from './common.js';
 import { expenseForm } from './expenses.js';
 import { personalForm } from './personal.js';
@@ -114,7 +114,7 @@ function timeline(body, ctx, st, L) {
     const [src, id] = b.dataset.open.split(':');
     if (src === 'expense') { const e = S.data.expenses_factory.find((x) => x.id === id); if (e) expenseForm(ctx, e); }
     else if (src === 'personal') { const e = S.data.expenses_personal.find((x) => x.id === id); if (e) personalForm(ctx, e); }
-    else if (src === 'payroll') { location.hash = '#/payments'; toast('Salary entries are edited from Payments → History'); }
+    else if (src === 'payroll') { goTo('#/payments'); toast('Salary entries are edited from Payments → History'); }
     else if (src === 'purchase') { const e = S.data.expenses_factory.find((x) => x.id === id); if (e) purchaseModal(ctx, e.linkedPurchaseId); }
   }; });
 }

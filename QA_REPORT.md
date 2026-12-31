@@ -1,5 +1,7 @@
 # QA Test Report — Factory Manager Pro v2.8 (on-device, optional encrypted sync)
 
+**v2.13.1 (31 Dec 2026):** Back and PIN lock: 87 checks passed in Chrome at 1366 px, 360 px (touch) and 390 px (Hindi, touch). Back closes a form or the menu first, then opens Home from any page, and on Home asks before the app closes. This also works after a reload and after closing a form with its X. The PIN is asked only after the chosen auto-lock time. A clock set ahead, the lock button and “When I leave the app” still ask at once. Not tested on a real phone.
+
 **v2.13.0 (30 Dec 2026):** graph choice on every dashboard: 235 checks passed in Chrome at each of 1366 px, 360 px (dark, touch) and 390 px (Hindi, touch). In all five views the totals were the same and matched the headline figures; taps opened the right entries; the choice was kept after a reload; 59 views of the other graphs were drawn. The v2.11.0 and v2.12.0 suites passed again. Not tested on a real phone.
 
 **v2.12.0 (30 Dec 2026):** calculator in amount, rate and quantity fields: 28 sums and wrong inputs checked in Node, and 123 checks passed in Chrome at 1366 px, 360 px (dark, touch) and 390 px (Hindi, touch): expense, Home tracker, sale bill, production, worker payment, adjustment, new item, stock purchase and salary. Unfinished sums were not saved. The v2.11.0 suite also passed again. Not tested on a real phone.

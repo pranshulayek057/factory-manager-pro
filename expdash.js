@@ -2,7 +2,7 @@
 import * as C from './calc.js';
 import { esc, isoMonth, isoDate, daysInMonth } from './util.js';
 import { t, getLang } from './i18n.js';
-import { modal, icon, catColor, countUp, emptyState, toast } from './dom.js';
+import { modal, icon, catColor, countUp, emptyState, toast, goTo } from './dom.js';
 import { money, monthRange, walletOn, modeBadge } from './common.js';
 import { expenseForm } from './expenses.js';
 import { personalForm } from './personal.js';
@@ -37,7 +37,7 @@ export function expenseView(host, ctx, o) {
   const { S } = ctx; const m = monthRange(isoMonth()); const L = C.expenseLedger(S.data, { from: m.from, to: m.to }).list; const g = {}; const days = {};
   for (const r of L) { const k2 = keyOf(r); const c = (g[k2] ||= { id: k2, category: r.category, kind: r.kind, value: 0, n: 0 }); c.value += r.amount; c.n++; days[r.date] = (days[r.date] || 0) + r.amount; }
   dataView(host, { ...o, head: t('category'), sort: true, rows: Object.values(g).sort((a, b) => b.value - a.value).map((c) => ({ id: c.id, name: `${label(c.category)} ${c.kind === 'business' ? '🏭' : '🏠'}`, value: c.value, sub: `${c.n} ${t(c.n === 1 ? 'entryOne' : 'entriesWord')}`, color: catColor(c.category), icon: catIcon(c.category) })), series: seriesOf(days, m.from, m.to, isoDate()),
-    open: (id) => { S.ui.xd_all = { ...fresh(), cat: id }; (S.ui.ledger ||= { view: 'dash', tab: 'timeline', kind: '', cat: '', wallet: '', ...m }).view = 'dash'; location.hash = '#/ledger'; },
+    open: (id) => { S.ui.xd_all = { ...fresh(), cat: id }; (S.ui.ledger ||= { view: 'dash', tab: 'timeline', kind: '', cat: '', wallet: '', ...m }).view = 'dash'; goTo('#/ledger'); },
     openDay: (d) => { const A = L.filter((r) => r.date === d).sort((a, b) => b.amount - a.amount); const w = modal({ title: dayName(d, true), body: listBody(A.map((r) => ({ id: `${r.source}:${r.id}`, name: label(r.category), sub: who(r), value: r.amount, icon: catIcon(r.category) }))), foot: `<button type="button" class="btn" data-close>${esc(t('xdBack'))}</button>` }); w.el.classList.add('xd', 'xd-modal');
       w.el.addEventListener('click', (e) => { const id = e.target.closest('[data-vl]')?.dataset.vl; const r = id && A.find((x) => `${x.source}:${x.id}` === id); if (r) { w.close(); setTimeout(() => openReceipt(ctx, r.ref, r.source), 200); } }); } });
 }
@@ -135,7 +135,7 @@ export function expDash(host, ctx, scope = '') {
     m.el.classList.add('xd', 'xd-modal'); m.el.addEventListener('click', (e) => { const a = e.target.closest('[data-xo]')?.dataset.xo; if (!a) return; m.close(); setTimeout(async () => {
       if (a === 'cat') { ui.back = scrollY; go(() => { ui.cat = keyOf(r); ui.ym = r.date.slice(0, 7); }, { top: true }); }
       if (a === 'photo') { const d = await S.repo.store.getBlob(S.ns, `bill_${r.id}`); modal({ title: t('billPhoto'), body: d ? `<img src="${d}" alt="" style="width:100%;border-radius:8px">` : `<p class="muted">${esc(t('xdNoPhoto'))}</p>` }); }
-      if (a === 'edit') { if (src === 'expense') expenseForm(ctx, r.ref); else if (src === 'personal') personalForm(ctx, r.ref); else if (src === 'purchase') purchaseModal(ctx, r.ref.linkedPurchaseId); else { location.hash = pay?.salaryMonth ? '#/salary' : '#/payments'; toast(t('xdEditPay')); } }
+      if (a === 'edit') { if (src === 'expense') expenseForm(ctx, r.ref); else if (src === 'personal') personalForm(ctx, r.ref); else if (src === 'purchase') purchaseModal(ctx, r.ref.linkedPurchaseId); else { goTo(pay?.salaryMonth ? '#/salary' : '#/payments'); toast(t('xdEditPay')); } }
       if (a === 'rcpt') openReceipt(ctx, r.ref, src);
     }, 200); });
   };

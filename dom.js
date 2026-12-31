@@ -115,8 +115,35 @@ export function swipeClose(panel, o) {
 /* Phone "Back" closes the open sheet or menu first, instead of changing the page behind it. */
 let backGuard = false, guardHash = '';
 export function guardBack() { if (!backGuard) { backGuard = true; guardHash = location.hash; try { history.pushState({ fmpSheet: 1 }, ''); } catch { backGuard = false; } } }
-addEventListener('hashchange', () => { backGuard = Boolean(history.state?.fmpSheet); guardHash = location.hash; });
+addEventListener('hashchange', () => { backGuard = Boolean(history.state?.fmpSheet); guardHash = location.hash; pageHash = location.hash; });
+/* History is kept as [Home, page], so Back from any page opens Home, and Back on Home asks once before the app closes. */
+const HOME = '#/overview'; const isHome = (h) => !h || h === '#' || h === '#/' || h.split('?')[0] === HOME;
+let pageHash = location.hash, quiet = null, askTimer = 0;
+/** Opens a page without piling up history. */
+export function goTo(h) {
+  const go = () => { if (location.hash !== h) location.replace(h); };
+  if (history.state?.fmpBase) { clearTimeout(askTimer); location.hash = h; } // keep the Home entry under the page
+  else if (history.state?.fmpSheet) { quiet = go; history.back(); } // a closed sheet left its entry: drop it first
+  else go();
+}
+export function installBack({ fresh = false } = {}) {
+  const how = performance.getEntriesByType?.('navigation')?.[0]?.type || 'navigate'; // a reload or a return keeps the entries made before
+  if (fresh || how === 'navigate' || how === 'prerender') { const here = location.href; history.replaceState({ fmpBase: 1 }, '', location.href.split('#')[0] + HOME); history.pushState(null, '', here); }
+  else if (history.state?.fmpBase) history.pushState(null, '', location.href);
+  pageHash = location.hash;
+  document.addEventListener('click', (e) => { const a = e.target.closest?.('a[href^="#/"]'); if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.target) return; e.preventDefault(); goTo(a.getAttribute('href')); });
+}
+function atHome(e) { // Back reached the Home entry at the bottom
+  backGuard = false; guardHash = location.hash; const from = pageHash;
+  const open = [...document.querySelectorAll('.modal-bg:not(.closing), .drawer-bg:not(.closing)')];
+  if (open.length) { open.pop().dispatchEvent(new Event('sheet-close')); history.pushState(null, '', from ? location.href.split('#')[0] + from : location.href); pageHash = from; return; }
+  if (!isHome(from)) { history.pushState(null, '', location.href); pageHash = location.hash; return; } // the hashchange that follows shows Home
+  toast(t('backAgain'));
+  clearTimeout(askTimer); askTimer = setTimeout(() => { if (history.state?.fmpBase) history.pushState(null, '', location.href); }, 2000);
+}
 addEventListener('popstate', (e) => {
+  if (quiet) { const f = quiet; quiet = null; backGuard = Boolean(e.state?.fmpSheet); guardHash = location.hash; f(); return; }
+  if (e.state?.fmpBase) { atHome(e); return; }
   if (backGuard && location.hash === guardHash) {
     backGuard = false;
     const open = [...document.querySelectorAll('.modal-bg:not(.closing), .drawer-bg:not(.closing)')];

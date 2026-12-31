@@ -5,14 +5,14 @@ import { LocalStore, COLLECTIONS, NS } from './db.js';
 import { Repo } from './repo.js';
 import { debounce, esc, isoDate } from './util.js';
 import { t, setLang, getLang } from './i18n.js';
-import { icon, $, toast, destroyCharts, modal, countUp, watchScrollers, swipeClose, guardBack, linkLabels } from './dom.js';
+import { icon, $, toast, destroyCharts, modal, countUp, watchScrollers, swipeClose, guardBack, linkLabels, goTo, installBack } from './dom.js';
 import { Sync } from './sync.js';
 import { isSignInReturn, finishGoogleSignIn } from './gcloud.js';
 import { installGlobalFeedback, fx, prefs } from './feedback.js';
 import { Lock, showLockScreen } from './lock.js';
 import { buildFx, fillHeroFx, wireFx, FESTS } from './fest.js';
 
-export const APP_VERSION = '2.13.0';
+export const APP_VERSION = '2.13.1';
 import { VIEWS } from './views.js';
 import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
@@ -258,7 +258,7 @@ function renderShell() {
   $('#menuBtn').onclick = openDrawer;
   $('#langBtn').onclick = () => { setLang(getLang() === 'en' ? 'hi' : 'en'); renderShell(); renderView(false); };
   $('#themeBtn').onclick = () => openLookPanel();
-  $('#statusChip').onclick = () => { location.hash = '#/settings'; };
+  $('#statusChip').onclick = () => { goTo('#/settings'); };
   $('#fab').onclick = openQuickAdd;
   $('#lockBtn').onclick = () => lockApp();
   renderStatus(); renderFestBar();
@@ -299,12 +299,12 @@ function openQuickAdd() {
     m.close();
     setTimeout(() => {
       if (k === 'sale') saleForm(ctxObj);
-      if (k === 'recv') { S.ui.sales = { ...(S.ui.sales || {}), tab: 'customers' }; location.hash = '#/sales'; }
+      if (k === 'recv') { S.ui.sales = { ...(S.ui.sales || {}), tab: 'customers' }; goTo('#/sales'); }
       if (k === 'pur') purchaseForm(ctxObj);
       if (k === 'use') stockMoveForm(ctxObj, '', 'used');
-      if (k === 'att') location.hash = '#/attendance';
+      if (k === 'att') goTo('#/attendance');
       if (k === 'prod') productionForm(ctxObj);
-      if (k === 'sal') location.hash = '#/salary';
+      if (k === 'sal') goTo('#/salary');
       if (k === 'pay') paymentForm(ctxObj);
       if (k === 'exp') expenseForm(ctxObj);
       if (k === 'pers') personalForm(ctxObj);
@@ -323,7 +323,7 @@ const CARD_GO = { toReceive: '#/dues', outstanding: '#/dues', payableSuppliers: 
 function linkCards(v, k) {
   const here = `#/${ROUTES[k]}`; const by = Object.fromEntries(Object.entries(CARD_GO).map(([a, b]) => [t(a), b]));
   v.querySelectorAll('.kpis > .kpi').forEach((c) => {
-    const l = c.querySelector('.label')?.textContent; let go = by[l]; let fn = go && go !== here ? () => { location.hash = go; } : null;
+    const l = c.querySelector('.label')?.textContent; let go = by[l]; let fn = go && go !== here ? () => { goTo(go); } : null;
     if (k === 'sales' && l === t('stillDue') && S.ui.sales) fn = () => { S.ui.sales.status = S.ui.sales.status === 'open' ? '' : 'open'; renderView(false); };
     if (!fn) return; c.classList.add('go'); c.tabIndex = 0; c.setAttribute('role', 'button'); c.onclick = fn; c.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } };
   });
@@ -369,7 +369,11 @@ new MutationObserver(() => { if (S.dirty && !document.querySelector('.modal-bg')
 
 // ---------------------------------------------------------------- PIN lock
 S.locked = false; S.lockOn = false;
-let lastActive = Date.now(); let hiddenAt = 0;
+let lastActive = Date.now(); let hiddenAt = 0; let inUse = false; let lastMark = 0;
+// When the app was last used while unlocked, so opening it again within the auto-lock time does not ask for the PIN
+const seen = (v) => { try { if (v === undefined) return Number(localStorage.getItem('fmp.seen')) || 0; localStorage.setItem('fmp.seen', String(v)); } catch { /* private mode */ } return 0; };
+const mark = () => { if (inUse) { lastMark = Date.now(); seen(lastMark); } };
+const inGrace = () => { const t0 = seen(); const away = Date.now() - t0; return S.autoLock > 0 && t0 > 0 && away >= 0 && away < S.autoLock * 60000 ? t0 : 0; };
 async function refreshLockState() {
   const cfg = await Lock.config(store);
   S.lockOn = Boolean(cfg?.enabled); S.autoLock = cfg?.autoLock ?? 1;
@@ -377,18 +381,20 @@ async function refreshLockState() {
 }
 export async function lockApp() {
   if (!S.lockOn || S.locked) return;
-  S.locked = true;
+  S.locked = true; inUse = false; seen(0);
   await showLockScreen({ store, factoryName: S.settings?.factoryName, logo: S.settings?.logo, onErase: eraseFromLock });
-  S.locked = false; lastActive = Date.now();
+  S.locked = false; lastActive = Date.now(); inUse = true; mark();
 }
 async function eraseFromLock() {
   await store.eraseAll(S.ns); await Lock.disable(store);
   try { localStorage.removeItem('fmp.lastBackup'); } catch { /* */ }
   location.reload();
 }
-['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { lastActive = Date.now(); }, { passive: true }));
+['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { lastActive = Date.now(); if (Date.now() - lastMark > 5000) mark(); }, { passive: true }));
+addEventListener('pagehide', mark);
 setInterval(() => { if (S.lockOn && !S.locked && S.autoLock > 0 && Date.now() - lastActive > S.autoLock * 60000) lockApp(); }, 10000);
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') mark();
   if (!S.lockOn) return;
   if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); if (S.autoLock === 0) lockApp(); }
   else if (hiddenAt && Date.now() - hiddenAt >= S.autoLock * 60000) lockApp();
@@ -409,6 +415,7 @@ function promote(worker) {
 function applyUpdate() { whenFree(reloadForUpdate); } // the new version is now in control
 /* what changed: shown once after each update */
 const WN = {
+  '2.13.1': {"en": ["Back now works like other phone apps: it closes an open form first, then opens Home. On Home, press Back twice to close the app.", "The app asks for the PIN only after the auto-lock time you chose. Open it again within that time and it opens without the PIN."], "hi": ["Back अब बाकी फ़ोन ऐप्स जैसा चलता है: पहले खुला फ़ॉर्म बंद होता है, फिर होम खुलता है। होम पर ऐप बंद करने के लिए दो बार Back दबाएँ।", "ऐप अब PIN सिर्फ़ आपके चुने हुए ऑटो-लॉक समय के बाद माँगता है। उस समय के अंदर दोबारा खोलने पर PIN नहीं माँगा जाएगा।"]},
   '2.13.0': {"en": ["Choose the graph from a drop-down on every dashboard: cards, bar graph, line graph, pie or table.", "Tap any bar, part or line to open its entries. On the line graph, tap a day.", "Each dashboard remembers the graph you chose."], "hi": ["हर डैशबोर्ड पर ड्रॉप-डाउन से ग्राफ़ चुनें: कार्ड, बार ग्राफ़, लाइन ग्राफ़, पाई या तालिका।", "किसी भी बार, हिस्से या लाइन पर टैप करके उसकी एंट्री खोलें। लाइन ग्राफ़ में दिन पर टैप करें।", "हर डैशबोर्ड आपका चुना हुआ ग्राफ़ याद रखता है।"]},
   '2.12.0': {"en": ["Calculator in every amount, rate and quantity field. Type 250+180 and press Enter, and the field shows 430.", "On a phone, the + − × ÷ buttons appear under the field. The calculator button opens a full keypad.", "If you want, the sum is also written in Notes. Turn this on in Settings."], "hi": ["हर राशि, दर और मात्रा वाले फ़ील्ड में कैलकुलेटर। 250+180 लिखकर Enter दबाएँ, फ़ील्ड में 430 आ जाएगा।", "फ़ोन पर + − × ÷ बटन फ़ील्ड के नीचे आते हैं। कैलकुलेटर बटन से पूरा कीपैड खुलता है।", "चाहें तो हिसाब नोट्स में भी लिखा जाएगा। इसे सेटिंग्स में चालू करें।"]},
   '2.11.0': {"en": ["New expense dashboard. Tap any category, day, month or entry to see its details, or filter to see where you spent the most.", "Three new designs for receipts and bills: Royal, Gold border and Modern ticket. Choose yours in Settings.", "Receipts for everything: salary, worker payments, sale bills, money received, expenses and supplier payments.", "Salary receipts show present, absent and half days. Add your signature and a stamp if you need them.", "New date box: it closes by itself after you choose the date."], "hi": ["खर्च का नया डैशबोर्ड। किसी भी श्रेणी, दिन, महीने या एंट्री पर टैप करके पूरी जानकारी देखें, या फ़िल्टर से देखें कि सबसे ज़्यादा खर्च कहाँ हुआ।", "रसीद और बिल के तीन नए डिज़ाइन: रॉयल, गोल्ड बॉर्डर और मॉडर्न टिकट। सेटिंग्स में चुनें।", "हर चीज़ की रसीद: वेतन, कारीगर भुगतान, बिक्री बिल, प्राप्त राशि, खर्च और सप्लायर भुगतान।", "वेतन रसीद पर उपस्थित, अनुपस्थित और आधे दिन दिखते हैं। ज़रूरत हो तो हस्ताक्षर और मुहर भी लगाएँ।", "नया तारीख बॉक्स: तारीख चुनते ही अपने-आप बंद हो जाता है।"]},
@@ -484,14 +491,15 @@ async function boot() {
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   setupUpdates();
   await refreshLockState();
-  if (S.lockOn) {
+  const t0 = S.lockOn ? inGrace() : 0; if (t0) lastActive = t0;
+  if (S.lockOn && !t0) {
     S.settings = await S.repo.settings();
     document.getElementById('root').innerHTML = '';
     await lockApp();
   }
   await loadData();
   renderShell();
-  renderView(true);
+  renderView(true); inUse = !S.locked; installBack({ fresh: Boolean(signInNote) });
   watchScrollers(); installDateBox(); installCalcBox(() => S.settings || {});
   startSync();
   if (signInNote) { setTimeout(() => { toast(...signInNote); document.getElementById('syncCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 500); }

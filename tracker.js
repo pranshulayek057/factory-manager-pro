@@ -3,7 +3,7 @@ import * as C from './calc.js';
 import { toPaise } from './money.js';
 import { esc, isoDate, isoMonth, localDateTime, weekStart, addDays } from './util.js';
 import { t } from './i18n.js';
-import { icon, toast, emptyState, chart } from './dom.js';
+import { icon, toast, emptyState, chart, goTo } from './dom.js';
 import { money, monthRange, defaultWallet, walletOn } from './common.js';
 
 import { catColor, CAT_COLORS as COLORS } from './dom.js';
@@ -62,7 +62,7 @@ export function bindTracker(root, ctx) {
   pick('#trkCats', 'data-cat', 'cat'); pick('#trkModes', 'data-mode', 'mode'); if (card.querySelector('#trkWallet')) pick('#trkWallet', 'data-wallet', 'wallet');
   const kindList = st.kind === 'factory' ? 'fcats' : 'pcats';
   card.querySelector('[data-newcat]').onclick = () => itemForm(ctx, kindList, null, (name) => { st.cat = name; });
-  card.querySelector('[data-editcats]').onclick = () => { S.ui.lists = { tab: kindList, scroll: true }; location.hash = '#/settings'; };
+  card.querySelector('[data-editcats]').onclick = () => { S.ui.lists = { tab: kindList, scroll: true }; goTo('#/settings'); };
   card.querySelector('[data-ordercats]').onclick = () => arrangeList(ctx, kindList);
   const f = card.querySelector('#trkForm'); const err = card.querySelector('#trkErr');
   f.onsubmit = async (e) => {

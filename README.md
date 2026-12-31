@@ -1,10 +1,14 @@
-# Factory Manager Pro v2.13.0
+# Factory Manager Pro v2.13.1
 
 A colourful, offline app for garment factory owners. It covers workers, attendance, piece-rate production, worker payments with receipts, **sales bills with customer dues**, **inventory (stock / raw material) with a profit dashboard**, an **Expense Ledger** of every expense, and a cashbook. It works on Android, iPhone and Windows/Mac, in English or हिन्दी.
 
 **No login.** All data is saved on the device, and you can switch on encrypted sync between your own devices. **₹0 cost**, and it works with no internet once opened.
 
 ![PC dashboard](./pc-dashboard.png)
+
+## What's new in 2.13.1
+- **Back works like other phone apps.** Back closes an open form or menu first, then opens Home. On Home, the app asks you to press Back again before it closes.
+- **The PIN follows your auto-lock time.** If you open the app again within the time you chose (1, 5, 15 or 30 minutes), it opens without the PIN. “When I leave the app” still asks every time, and the lock button still locks at once.
 
 ## What's new in 2.13.0
 - **Choose the graph on every dashboard** from a drop-down. Home, Factory, Personal and Total Expenses, Sales and Profit can be seen as cards, bar graph, line graph, pie or table.

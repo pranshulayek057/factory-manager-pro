@@ -226,7 +226,7 @@ async function securityCard(box, ctx) {
     });
     return;
   }
-  box.innerHTML = `<div class="field"><label>${t('autoLock')}</label><select id="autoLock">${AUTO_LOCK_OPTIONS.map((m) => `<option value="${m}" ${cfg.autoLock === m ? 'selected' : ''}>${m === 0 ? t('immediately') : t('afterMin').replace('{n}', m)}</option>`).join('')}</select></div>
+  box.innerHTML = `<div class="field"><label>${t('autoLock')}</label><select id="autoLock">${AUTO_LOCK_OPTIONS.map((m) => `<option value="${m}" ${cfg.autoLock === m ? 'selected' : ''}>${m === 0 ? t('immediately') : t('afterMin').replace('{n}', m)}</option>`).join('')}</select><small class="hint" style="display:block;margin-top:6px">${t('autoLockHint')}</small></div>
     <div class="btn-row" style="margin-top:12px"><button class="btn primary" id="pinLock">${icon('lock')} ${t('lockNow')}</button><button class="btn" id="pinChange">${icon('key')} ${t('changePin')}</button><button class="btn" id="pinRec">${icon('shield')} ${t('newRecovery')}</button><button class="btn danger" id="pinOff">${t('removePin')}</button></div>
     <p class="hint" style="margin-top:10px">The PIN stops other people from opening the app on this device. For files you send or store elsewhere, use “Protect backup with a password” below.</p>`;
   box.querySelector('#autoLock').onchange = async (e) => { await Lock.setAutoLock(store, +e.target.value); await ctx.refreshLock(); toast('Saved', 'good'); };
