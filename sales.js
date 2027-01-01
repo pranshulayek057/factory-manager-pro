@@ -8,6 +8,7 @@ import { itemForm } from './lists.js';
 import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvButton, bindCsv, kpi, today, modeBadge, confirmDelete, undoToast, walletField, bindWallet, walletBadge, defaultWallet, saleBadge, walletOn } from './common.js';
 import { dataView, seriesOf, listBody, dayName } from './graphs.js';
 import { celebrate } from './tracker.js';
+import { entryList, timeIf } from './entries.js';
 import { statementModal } from './dues.js';
 import { saleBillModel, saleWhatsappText, dueReminderText, openWhatsApp } from './receipts.js';
 import { billPaper, receivedPaper, paperWindow, paperText, paperStyle, downloadPaper, sharePaper } from './paper.js';
@@ -22,6 +23,13 @@ export function render(v, ctx) {
     '<div class="card"><div class="toolbar" id="sTools"></div><div id="sBody"></div></div>';
   bindTabs(v, st, ctx.rerender);
   ({ bills, customers, dash })[st.tab](v.querySelector('#sBody'), ctx, st, v.querySelector('#sTools'));
+  if (st.tab === 'dash') listIn(v.querySelector('#sBody'), ctx);
+}
+/** Last 5 days and every bill of a month. */
+function listIn(body, ctx) {
+  const { S } = ctx; const rc = R(S); const box = document.createElement('div'); box.className = 'el-box'; body.append(box);
+  entryList(box, S, { key: 'sales', title: t('elSalesT'), open: (id) => billModal(ctx, id), rows: SALES(S).filter(C.activeSale).map((s) => { const x = C.saleStatus(s, rc); return { id: s.id, date: s.date, at: s.createdAt || '', time: timeIf(s.createdAt, s.date), title: s.customerName || '—', sub: s.billNo, note: itemsSummary(s), amount: s.totalPaise, icon: 'bag',
+    tags: [[x.status === 'paid' ? t('statusPaid') : x.received > 0 ? `${t('statusPartial')} · ${t('due')} ${money(x.due)}` : `${t('statusDue')} · ${money(x.due)}`, x.status === 'paid' ? 'ok' : 'own', t('status')]] }; }) });
 }
 const addBtn = () => `<div class="spacer"></div><button class="btn primary" id="addSale">${icon('plus')} ${t('newSale')}</button>`;
 const bindAdd = (root, ctx) => root.querySelector('#addSale')?.addEventListener('click', () => saleForm(ctx));

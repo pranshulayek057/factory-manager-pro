@@ -3,6 +3,9 @@ import { toPaise, fromPaise, fmtQty } from './money.js';
 import { esc } from './util.js';
 import { t } from './i18n.js';
 import { modal, toast, opt, field, icon, emptyState, chart, palette, askReason, download, ensureJsPdf } from './dom.js';
+import { entryList, timeIf, details } from './entries.js';
+import { billModal } from './sales.js';
+import { openReceipt, catIcon } from './expdash.js';
 import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvButton, bindCsv, kpi, today, tablePdf, confirmDelete, undoToast, walletOn } from './common.js';
 
 export function render(v, ctx) {
@@ -12,6 +15,15 @@ export function render(v, ctx) {
     `<div class="card"><div class="toolbar">${rangeFields(st)}<div class="spacer"></div><div id="rTools" class="btn-row"></div></div><div id="rBody"></div></div>`;
   bindTabs(v, st, ctx.rerender); bindFilters(v, st, ctx.rerender);
   ({ cashbook, recon, fin, audit })[st.tab](v.querySelector('#rBody'), ctx, st, v.querySelector('#rTools'));
+  if (st.tab === 'cashbook') listIn(v.querySelector('#rBody'), ctx);
+}
+/** Cash that came in and went out: last 5 days and month by month. */
+function listIn(body, ctx) {
+  const { S } = ctx; const box = document.createElement('div'); box.className = 'el-box'; body.append(box);
+  const mv = C.cashMovements(S.data.expenses_factory, S.data.cashbook, S.data.sale_receipts || []).filter((m) => m.mode === 'Cash');
+  entryList(box, S, { key: 'cash', title: t('elCashT'), open: (id, r) => { if (r.kind === 'sale') billModal(ctx, r.ref.saleId); else if (r.kind === 'expense' || r.kind === 'worker_payment') openReceipt(ctx, r.ref, 'expense'); else details(r); },
+    rows: mv.map((m, i) => { const r = m.ref; const k = m.kind; const exp = k === 'expense' || k === 'worker_payment';
+      return { id: `${k}:${r.id}:${i}`, kind: k, ref: r, date: m.date, at: r.createdAt || '', time: timeIf(r.createdAt, m.date), title: k === 'sale' ? r.customerName : exp ? (r.workerName || r.vendor || r.supplier || r.category) : t(k), sub: k === 'sale' ? `${t('received')} · ${r.billNo}` : exp ? r.category : r.source || '', note: r.notes, amount: Math.abs(m.amount), dir: m.amount > 0 ? 'in' : 'out', icon: k === 'sale' ? 'cash' : k === 'worker_payment' ? 'user' : exp ? catIcon(r.category || '') : 'swap' }; }) });
 }
 
 function cashbook(body, ctx, st, tools) {

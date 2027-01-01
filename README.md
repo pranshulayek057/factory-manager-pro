@@ -1,10 +1,23 @@
-# Factory Manager Pro v2.13.1
+# Factory Manager Pro v2.15.0
 
 A colourful, offline app for garment factory owners. It covers workers, attendance, piece-rate production, worker payments with receipts, **sales bills with customer dues**, **inventory (stock / raw material) with a profit dashboard**, an **Expense Ledger** of every expense, and a cashbook. It works on Android, iPhone and Windows/Mac, in English or हिन्दी.
 
 **No login.** All data is saved on the device, and you can switch on encrypted sync between your own devices. **₹0 cost**, and it works with no internet once opened.
 
 ![PC dashboard](./pc-dashboard.png)
+
+## What's new in 2.15.0
+- **Entry lists in every section.** Sales, Payments, Production, Stock, Dues and the Cashbook show their entries under the dashboard. The last few days come first, then the chosen month with search and sort (newest, oldest, highest, lowest). Tap an entry to open its bill, receipt or form.
+- **Choose the recent days.** A drop-down above the list shows today, or the last 3, 5, 7, 15 or 30 days (5 at first). It does not change when you change the month. The expense dashboards have it too.
+- **Updates open the new version directly.** With internet, the app checks for a new version at start and opens it straight away. The old version is never shown first.
+- **What's new and festival wishes only on Home.** They never appear over the PIN screen or other pages.
+- **Install only where it is needed.** On a phone without the app installed, a short invitation appears at most once a day on Home, and an Install button stays in the header. Once installed, both go. On a PC, install from Settings.
+
+## What's new in 2.14.0
+- **Every entry of the month on the expense dashboards.** Factory, Personal and Total Expenses list all entries of the chosen month at the bottom, grouped by day with day totals.
+- Each entry shows who was paid, the category, time, note, payment mode, owner funds and bill photo. Tap it to see, edit or share the receipt.
+- Search by name, category, note or amount. Sort by newest, oldest, highest or lowest. The month arrows and filters update the list too.
+- "Entries" in the summary and "See all" under Biggest expenses jump to the list.
 
 ## What's new in 2.13.1
 - **Back works like other phone apps.** Back closes an open form or menu first, then opens Home. On Home, the app asks you to press Back again before it closes.

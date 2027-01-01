@@ -12,6 +12,7 @@ import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, csvBut
 import { dataView, seriesOf, listBody, dayName } from './graphs.js';
 import { billModal } from './sales.js';
 import { celebrate } from './tracker.js';
+import { entryList, timeIf } from './entries.js';
 import { openWhatsApp } from './receipts.js';
 import { statementModal } from './dues.js';
 
@@ -28,6 +29,14 @@ export function render(v, ctx) {
     '<div class="card"><div class="toolbar" id="iTools"></div><div id="iBody"></div></div>';
   bindTabs(v, st, ctx.rerender);
   ({ stock: stockTab, purchases: purchasesTab, suppliers: suppliersTab, dash: dashTab })[st.tab](v.querySelector('#iBody'), ctx, st, v.querySelector('#iTools'));
+  if (st.tab === 'dash') listIn(v.querySelector('#iBody'), ctx);
+}
+/** Last 5 days and every purchase and stock change of a month. */
+function listIn(body, ctx) {
+  const { S } = ctx; const L = TYPE_LABEL(); const box = document.createElement('div'); box.className = 'el-box'; body.append(box);
+  entryList(box, S, { key: 'stock', title: t('elStockT'), open: (id) => { const m = D(S).moves.find((x) => x.id === id); if (m) (m.type === 'purchase' ? purchaseModal(ctx, id) : itemModal(ctx, m.itemId)); },
+    rows: D(S).moves.filter(C.activeMove).map((m) => { const buy = m.type === 'purchase'; const q = Number(m.qty) || 0; const sign = m.type === 'used' ? '−' : m.type === 'adjust' ? (q < 0 ? '−' : '+') : '+';
+      return { id: m.id, date: m.date, at: m.createdAt || '', time: timeIf(m.createdAt, m.date), title: m.itemName, sub: L[m.type] || m.type, note: [buy ? `${fmtQty(Math.abs(q))} ${m.unit}` : '', m.supplier, m.billRef, m.notes].filter(Boolean).join(' · '), amount: buy ? (m.amountPaise || 0) : null, right: buy ? undefined : `${sign}${fmtQty(Math.abs(q))} ${m.unit}`, icon: buy ? 'truck' : 'box' }; }) });
 }
 const searchBox = (id, ph) => `<div class="field" style="flex:1 1 200px"><label>${t('search')}</label><input type="search" id="${id}" placeholder="${esc(ph)}" autocomplete="off"></div>`;
 function liveSearch(input, body, empty) {

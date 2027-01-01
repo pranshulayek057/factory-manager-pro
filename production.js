@@ -4,6 +4,7 @@ import { esc } from './util.js';
 import { t } from './i18n.js';
 import { modal, toast, opt, field, icon, emptyState, chart, palette, askReason } from './dom.js';
 import { itemForm } from './lists.js';
+import { entryList, timeIf } from './entries.js';
 import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, workerOptions, csvButton, bindCsv, kpi, today, nameOf, confirmDelete, undoToast } from './common.js';
 
 export function render(v, ctx) {
@@ -19,6 +20,13 @@ export function render(v, ctx) {
   v.querySelector('#addP').onclick = () => productionForm(ctx);
   const opts = { from: st.from, to: st.to, workerId: st.workerId || undefined, category: st.category || undefined, department: st.dept || undefined };
   ({ entries, qty, rate, earn })[st.tab](v.querySelector('#pBody'), ctx, opts, st);
+  if (st.tab !== 'entries') listIn(v.querySelector('#pBody'), ctx, st);
+}
+/** Last 5 days and every entry of a month (worker, category and department filters apply). */
+function listIn(body, ctx, st) {
+  const { S } = ctx; const box = document.createElement('div'); box.className = 'el-box'; body.append(box);
+  entryList(box, S, { key: 'production', title: t('elProdT'), open: (id) => { const p = S.data.production.find((x) => x.id === id); if (p) productionForm(ctx, p); },
+    rows: S.data.production.filter((p) => C.activeProd(p) && (!st.workerId || p.workerId === st.workerId) && (!st.category || p.category === st.category) && (!st.dept || p.department === st.dept)).map((p) => ({ id: p.id, date: p.date, at: p.createdAt || '', time: timeIf(p.createdAt, p.date), title: p.workerName || nameOf(S, p.workerId), sub: p.category, note: [`${fmtQty(p.qty)} ${p.unit || ''} × ${money(p.ratePaise)}`, p.description].filter(Boolean).join(' · '), amount: p.totalPaise, icon: 'layers', tags: [[p.department, '', t('department')]] })) });
 }
 
 function entries(body, ctx, opts) {

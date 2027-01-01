@@ -5,7 +5,9 @@ import { esc } from './util.js';
 import { t } from './i18n.js';
 import { modal, toast, icon, emptyState, avatar, download, ensureJsPdf } from './dom.js';
 import { money, ui, tabs, bindTabs, today } from './common.js';
-import { receiveForm } from './sales.js';
+import { receiveForm, billModal } from './sales.js';
+import { entryList, timeIf } from './entries.js';
+import { openReceipt } from './expdash.js';
 import { paymentForm } from './payments.js';
 import { payForm } from './inventory.js';
 import { statementPdf, statementWhatsappText, openWhatsApp } from './receipts.js';
@@ -54,6 +56,11 @@ export function render(v, ctx) {
     if (a === 'stmt') statementModal(ctx, p.kind === 'customer' ? { kind: 'customer', name: p.name } : p.kind === 'supplier' ? { kind: 'supplier', name: p.name } : { kind: 'worker', workerId: p.id });
     if (a === 'remind') openWhatsApp(p.phone, reminderText(S, p));
   }; });
+  // money that came in from customers and went out to suppliers: last 5 days and month by month
+  const box = document.createElement('div'); box.className = 'el-box'; v.append(box); const sup = C.expenseLedger(S.data, { kind: 'business' }).list.filter((x) => x.source === 'purchase');
+  entryList(box, S, { key: 'dues', title: t('elDuesT'), open: (id) => { const [k, rid] = [id.slice(0, 1), id.slice(2)]; if (k === 'r') { const r = (S.data.sale_receipts || []).find((x) => x.id === rid); if (r) billModal(ctx, r.saleId); } else { const x = sup.find((y) => y.id === rid); if (x) openReceipt(ctx, x.ref, 'purchase'); } },
+    rows: [...(S.data.sale_receipts || []).filter(C.activeRcpt).map((r) => ({ id: `r:${r.id}`, date: r.date, at: r.createdAt || '', time: timeIf(r.createdAt, r.date), title: r.customerName, sub: `${t('received')} · ${r.billNo}`, note: r.notes, amount: r.amountPaise, dir: 'in', icon: 'cash', tags: [[r.mode, '', t('mode')], r.into === 'owner' ? [t('myPocket'), 'own', t('receivedInto')] : null] })),
+      ...sup.map((x) => ({ id: `p:${x.id}`, date: x.date, at: `${x.ref.createdAt || ''}`, time: timeIf(x.ref.createdAt, x.date), title: x.party || x.ref.itemName || '—', sub: t('elPaidSup'), note: [x.ref.itemName, x.notes].filter(Boolean).join(' · '), amount: x.amount, dir: 'out', icon: 'truck', tags: [[x.mode, '', t('mode')], x.wallet === 'owner' ? [t('myPocket'), 'own', t('paidFrom')] : null] }))] });
 }
 
 function personCard(p, i, side) {

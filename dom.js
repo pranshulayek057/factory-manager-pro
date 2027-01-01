@@ -36,7 +36,7 @@ const P = {
   cup: '<path d="M4 9h13v6a5 5 0 01-5 5H9a5 5 0 01-5-5zM17 10h2a2 2 0 010 5h-2M8 3v3M12 3v3"/>', plug: '<path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 01-12 0zM12 17v5"/>', med: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V4h6v3M12 10.500v6M9 13.500h6"/>',
   heart: '<path d="M12 20S3 14 3 8.500A4.500 4.500 0 0112 6a4.500 4.500 0 019 2.500C21 14 12 20 12 20z"/>', thread: '<path d="M7 3h10M7 21h10M8 3v18M16 3v18M8 8l8-2M8 12l8-2M8 16l8-2"/>', film: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>', tag: '<path d="M3 12V4h8l10 10-7 7z"/><path d="M7.500 8.500h.01"/>',
   grid: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/>', bars: '<path d="M5 20v-8M12 20V4M19 20v-11" stroke-width="3.4"/>', line: '<path d="M3 17l5-6 5 3 8-9"/><path d="M3 21h18"/>', donut: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.500"/><path d="M12 3v5.500M15 14l4 3.500"/>', table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 4v16"/>',
-  down: '<path d="M6 9l6 6 6-6"/>', filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>', pie: '<path d="M12 3v9h9A9 9 0 1112 3z"/><path d="M16 3.900A9 9 0 0120.500 8.500"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>',
+  down: '<path d="M6 9l6 6 6-6"/>', search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>', pie: '<path d="M12 3v9h9A9 9 0 1112 3z"/><path d="M16 3.900A9 9 0 0120.500 8.500"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>',
   refresh: '<path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/>',
 };
 export const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
@@ -266,9 +266,9 @@ const charts = new Map();
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 export const palette = () => [css('--a-600'), css('--a-400'), '#10b981', '#0ea5e9', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#94a3b8'];
 /** Drop-down that shows the chosen graph and lists the others. kinds: [[key, text key, icon]] */
-export function graphMenu(kinds, cur) {
-  const c = kinds.find(([k]) => k === cur) || kinds[0]; if (!menuOn) installMenus();
-  return `<div class="vw-dd"><button type="button" class="vw-btn" data-vdd aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('vwPick'))}: ${esc(t(c[1]))}">${icon(c[2])}<span>${esc(t(c[1]))}</span>${icon('down')}</button><div class="vw-menu" role="menu" aria-label="${esc(t('vwPick'))}" hidden>${kinds.map(([k, l, i]) => `<button type="button" role="menuitemradio" aria-checked="${k === cur}" data-vt="${k}">${icon(i)}<span>${esc(t(l))}</span>${k === cur ? icon('check') : ''}</button>`).join('')}</div></div>`;
+export function graphMenu(kinds, cur, { attr = 'vt', raw = false, label = 'vwPick' } = {}) {
+  const c = kinds.find(([k]) => k === cur) || kinds[0]; if (!menuOn) installMenus(); const tx = (l) => (raw ? l : t(l));
+  return `<div class="vw-dd"><button type="button" class="vw-btn" data-vdd aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t(label))}: ${esc(tx(c[1]))}">${icon(c[2])}<span>${esc(tx(c[1]))}</span>${icon('down')}</button><div class="vw-menu" role="menu" aria-label="${esc(t(label))}" hidden>${kinds.map(([k, l, i]) => `<button type="button" role="menuitemradio" aria-checked="${k === cur}" data-${attr}="${k}">${icon(i)}<span>${esc(tx(l))}</span>${k === cur ? icon('check') : ''}</button>`).join('')}</div></div>`;
 }
 let menuOn = false;
 function installMenus() {

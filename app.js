@@ -12,7 +12,7 @@ import { installGlobalFeedback, fx, prefs } from './feedback.js';
 import { Lock, showLockScreen } from './lock.js';
 import { buildFx, fillHeroFx, wireFx, FESTS } from './fest.js';
 
-export const APP_VERSION = '2.13.1';
+export const APP_VERSION = '2.15.0';
 import { VIEWS } from './views.js';
 import { productionForm } from './production.js';
 import { paymentForm } from './payments.js';
@@ -75,7 +75,7 @@ export const theme = {
 function renderFestBar() {
   const bar = document.getElementById('festBar'); if (!bar) return;
   const msg = theme.festMsg();
-  bar.hidden = !msg || route() === 'overview'; // Overview shows it as a pill inside the hero instead
+  bar.hidden = true; // the wish is shown only on Home, as a pill inside the hero
   bar.innerHTML = msg ? `<span>${esc(msg)}</span>` : '';
 }
 
@@ -127,11 +127,31 @@ setLang(getLang());
 let deferredPrompt = null;
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || navigator.standalone === true;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-export const canInstall = () => !isStandalone() && (Boolean(deferredPrompt) || (isIOS() && /safari/i.test(navigator.userAgent) && !/crios|fxios|edgios/i.test(navigator.userAgent)));
+const isPhone = () => /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820);
+let installedApp = false; // Chrome can tell that the app is installed even when it is opened in the browser
+navigator.getInstalledRelatedApps?.().then((l) => { installedApp = l.some((a) => a.platform === 'webapp'); updateInstallUI(); }).catch(() => {});
+export const canInstall = () => !isStandalone() && !installedApp && (Boolean(deferredPrompt) || (isIOS() && /safari/i.test(navigator.userAgent) && !/crios|fxios|edgios/i.test(navigator.userAgent)));
+const showInstall = () => isPhone() && canInstall(); // header and menu button: phones only; on a PC the app is installed from Settings
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; updateInstallUI(); });
-window.addEventListener('appinstalled', () => { deferredPrompt = null; updateInstallUI(); toast(t('installed') + ' ✓', 'good'); });
+window.addEventListener('appinstalled', () => { deferredPrompt = null; installedApp = true; document.querySelector('.inst-modal')?.parentElement?.dispatchEvent(new Event('sheet-close')); updateInstallUI(); toast(t('installed') + ' ✓', 'good'); });
 matchMedia('(display-mode: standalone)').addEventListener?.('change', updateInstallUI);
-function updateInstallUI() { document.querySelectorAll('[data-install]').forEach((b) => b.classList.toggle('hidden', !canInstall())); }
+function updateInstallUI() { document.querySelectorAll('[data-install]').forEach((b) => b.classList.toggle('hidden', !showInstall())); askInstall(); }
+/* Phones where the app is not installed: a short invitation, at most once a day and only on Home. After "Not now" the header button stays. */
+let askTimer = 0;
+function askInstall() {
+  clearTimeout(askTimer); if (!showInstall() || !S.repo) return;
+  let last = ''; try { last = localStorage.getItem('fmp.instAsk') || ''; } catch { return; }
+  if (last === isoDate()) return;
+  const go = () => {
+    if (!showInstall()) return;
+    if (document.querySelector('.modal-bg') || S.locked || document.hidden || route() !== 'overview') { askTimer = setTimeout(go, 2000); return; }
+    try { localStorage.setItem('fmp.instAsk', isoDate()); } catch { /* */ }
+    const m = modal({ title: t('instTitle'), body: `<div class="inst-pop"><img src="./icon-192.png" width="72" height="72" alt=""><p>${esc(t('instLead'))}</p><ul>${['instB1', 'instB2', 'instB3'].map((k) => `<li>${icon('check')}<span>${esc(t(k))}</span></li>`).join('')}</ul></div>`,
+      foot: `<button type="button" class="btn" data-close>${esc(t('instLater'))}</button><button type="button" class="btn primary" data-inst-go>${icon('install')} ${esc(t('install'))}</button>` });
+    m.el.classList.add('inst-modal'); m.el.querySelector('[data-inst-go]').onclick = () => { m.close(); setTimeout(doInstall, 250); };
+  };
+  askTimer = setTimeout(go, 2500);
+}
 export async function doInstall() {
   if (deferredPrompt) {
     const p = deferredPrompt; deferredPrompt = null; updateInstallUI();
@@ -221,7 +241,7 @@ const sidebarHtml = (cur) => `<aside class="sidebar" aria-label="${esc(t('menu')
     <div class="side-foot">
       <div class="side-card" data-sidecard></div>
       <div class="side-row">
-        <button class="side-btn install ${canInstall() ? '' : 'hidden'}" data-install type="button">${icon('install')}<span>${esc(t('install'))}</span></button>
+        <button class="side-btn install ${showInstall() ? '' : 'hidden'}" data-install type="button">${icon('install')}<span>${esc(t('install'))}</span></button>
         <button class="side-btn collapse-btn hide-mobile" type="button" aria-label="${esc(t('collapse'))}" title="${esc(t('collapse'))}">${icon('menu')}</button>
       </div>
       <div class="side-ver">v${APP_VERSION}</div>
@@ -238,7 +258,7 @@ function renderShell() {
         <button class="btn icon ghost menu-btn" id="menuBtn" aria-label="${esc(t('menu'))}">${icon('menu')}</button>
         <div class="title-wrap"><h1 id="pageTitle">${esc(t(cur))}</h1><div class="crumb" id="crumb"></div></div>
         <div class="top-actions">
-          <button class="chip install ${canInstall() ? '' : 'hidden'}" data-install type="button" aria-label="${esc(t('install'))}">${icon('install')}<span class="lbl">${esc(t('install'))}</span></button>
+          <button class="chip install ${showInstall() ? '' : 'hidden'}" data-install type="button" aria-label="${esc(t('install'))}">${icon('install')}<span class="lbl">${esc(t('install'))}</span></button>
           <button class="chip" id="statusChip" type="button"></button>
           <button class="btn icon ghost ${S.lockOn ? '' : 'hidden'}" id="lockBtn" aria-label="${esc(t('lockNow'))}" title="${esc(t('lockNow'))}">${icon('lock')}</button>
           <button class="btn icon ghost" id="langBtn" aria-label="${esc(t('language'))}" title="English / हिन्दी">${icon('globe')}</button>
@@ -413,8 +433,26 @@ function promote(worker) {
   whenFree(() => { toast(`✨ ${t('newVersion')} — ${t('reloadApp').toLowerCase()}…`); setTimeout(() => worker.postMessage('SKIP_WAITING'), 900); });
 }
 function applyUpdate() { whenFree(reloadForUpdate); } // the new version is now in control
+/* At start, with internet: if a newer version is online, keep the start screen until it is ready, then open it. One try every few minutes, so a failed download never blocks the app. */
+async function updateGate() {
+  if (!navigator.onLine || !navigator.serviceWorker?.controller || location.protocol === 'file:') return false;
+  try { if (Date.now() - Number(sessionStorage.getItem('fmp.gate') || 0) < 5 * 60000) return false; } catch { return false; }
+  const reg = await navigator.serviceWorker.getRegistration(); if (!reg) return false;
+  let changed = false; const on = () => { changed = true; }; navigator.serviceWorker.addEventListener('controllerchange', on);
+  const newer = () => changed || Boolean(reg.installing || reg.waiting) || (reg.active && reg.active !== navigator.serviceWorker.controller); // the browser may already be fetching it
+  const found = await Promise.race([reg.update().then(newer, newer), new Promise((r) => setTimeout(() => r(newer()), 2500))]);
+  navigator.serviceWorker.removeEventListener('controllerchange', on);
+  if (!found) return false;
+  if (changed) { reloadForUpdate(); return true; }
+  try { sessionStorage.setItem('fmp.gate', String(Date.now())); } catch { /* */ }
+  const sp = document.querySelector('#root .splash'); if (sp) sp.insertAdjacentHTML('beforeend', `<p class="splash-note">${esc(t('updatingNow'))}</p>`);
+  await new Promise((res) => { navigator.serviceWorker.addEventListener('controllerchange', res, { once: true }); (reg.waiting || reg.installing)?.postMessage('SKIP_WAITING'); setTimeout(res, 20000); });
+  reloadForUpdate(); return true;
+}
 /* what changed: shown once after each update */
 const WN = {
+  '2.15.0': {"en": ["Sales, Payments, Production, Stock, Dues and the Cashbook now list their entries: the last few days first, then the whole month with search and sort.", "Choose how many days to see at the top (today, or the last 3, 5, 7, 15 or 30 days). It stays the same when you change the month.", "Updates now open the new version directly, and this note appears only on Home."], "hi": ["बिक्री, भुगतान, उत्पादन, स्टॉक, बकाया और कैशबुक में अब सभी एंट्री की सूची है: पहले पिछले कुछ दिन, फिर पूरा महीना, खोज और क्रम के साथ।", "ऊपर चुनें कि कितने दिन देखने हैं (आज, या पिछले 3, 5, 7, 15 या 30 दिन)। महीना बदलने पर भी यह वैसा ही रहता है।", "अपडेट अब सीधे नए वर्शन में खुलते हैं, और यह सूचना सिर्फ़ होम पर दिखती है।"]},
+  '2.14.0': {"en": ["Factory, Personal and Total Expenses now list every entry of the month at the bottom, grouped by day with day totals.", "Each entry shows who was paid, the category, time, note, payment mode and owner funds. Tap it to see, edit or share it.", "Search the list by name, category, note or amount, and sort it by newest, oldest, highest or lowest. Changing the month or a filter updates the list."], "hi": ["फ़ैक्ट्री, निजी और कुल खर्च में अब महीने की हर एंट्री नीचे दिन के हिसाब से, दिन के कुल के साथ दिखती है।", "हर एंट्री में किसे दिया, श्रेणी, समय, नोट, भुगतान का तरीका और मालिक का पैसा दिखता है। देखने, बदलने या भेजने के लिए टैप करें।", "नाम, श्रेणी, नोट या रकम से खोजें, और नई, पुरानी, सबसे ज़्यादा या सबसे कम के क्रम में देखें। महीना या फ़िल्टर बदलने पर सूची भी बदलती है।"]},
   '2.13.1': {"en": ["Back now works like other phone apps: it closes an open form first, then opens Home. On Home, press Back twice to close the app.", "The app asks for the PIN only after the auto-lock time you chose. Open it again within that time and it opens without the PIN."], "hi": ["Back अब बाकी फ़ोन ऐप्स जैसा चलता है: पहले खुला फ़ॉर्म बंद होता है, फिर होम खुलता है। होम पर ऐप बंद करने के लिए दो बार Back दबाएँ।", "ऐप अब PIN सिर्फ़ आपके चुने हुए ऑटो-लॉक समय के बाद माँगता है। उस समय के अंदर दोबारा खोलने पर PIN नहीं माँगा जाएगा।"]},
   '2.13.0': {"en": ["Choose the graph from a drop-down on every dashboard: cards, bar graph, line graph, pie or table.", "Tap any bar, part or line to open its entries. On the line graph, tap a day.", "Each dashboard remembers the graph you chose."], "hi": ["हर डैशबोर्ड पर ड्रॉप-डाउन से ग्राफ़ चुनें: कार्ड, बार ग्राफ़, लाइन ग्राफ़, पाई या तालिका।", "किसी भी बार, हिस्से या लाइन पर टैप करके उसकी एंट्री खोलें। लाइन ग्राफ़ में दिन पर टैप करें।", "हर डैशबोर्ड आपका चुना हुआ ग्राफ़ याद रखता है।"]},
   '2.12.0': {"en": ["Calculator in every amount, rate and quantity field. Type 250+180 and press Enter, and the field shows 430.", "On a phone, the + − × ÷ buttons appear under the field. The calculator button opens a full keypad.", "If you want, the sum is also written in Notes. Turn this on in Settings."], "hi": ["हर राशि, दर और मात्रा वाले फ़ील्ड में कैलकुलेटर। 250+180 लिखकर Enter दबाएँ, फ़ील्ड में 430 आ जाएगा।", "फ़ोन पर + − × ÷ बटन फ़ील्ड के नीचे आते हैं। कैलकुलेटर बटन से पूरा कीपैड खुलता है।", "चाहें तो हिसाब नोट्स में भी लिखा जाएगा। इसे सेटिंग्स में चालू करें।"]},
@@ -426,12 +464,14 @@ const WN = {
 };
 const verGt = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 function whatsNew() {
-  let seen = ''; try { seen = localStorage.getItem('fmp.seenVer') || ''; localStorage.setItem('fmp.seenVer', APP_VERSION); } catch { return; }
-  let fresh = false; try { fresh = !!sessionStorage.getItem('fmp.justUpdated'); sessionStorage.removeItem('fmp.justUpdated'); } catch { /* */ }
-  if (!(seen ? verGt(APP_VERSION, seen) : fresh)) return;
+  let seen = ''; try { seen = localStorage.getItem('fmp.seenVer') || ''; } catch { return; }
+  let fresh = false; try { fresh = !!sessionStorage.getItem('fmp.justUpdated'); } catch { /* */ }
+  const done = () => { try { localStorage.setItem('fmp.seenVer', APP_VERSION); sessionStorage.removeItem('fmp.justUpdated'); } catch { /* */ } };
+  if (!(seen ? verGt(APP_VERSION, seen) : fresh)) { done(); return; }
   const hi = getLang() === 'hi', list = Object.keys(WN).filter((v) => (!seen || verGt(v, seen)) && !verGt(v, APP_VERSION)).sort((a, b) => (verGt(a, b) ? -1 : 1)).flatMap((v) => WN[v][hi ? 'hi' : 'en']).slice(0, 6);
-  if (!list.length) return;
-  const show = () => { if (document.querySelector('.modal-bg')) { setTimeout(show, 1500); return; }
+  if (!list.length) { done(); return; }
+  const show = () => { if (document.querySelector('.modal-bg') || S.locked || document.hidden || route() !== 'overview') { setTimeout(show, 1500); return; } // only on Home, never over the PIN screen or a form
+    done();
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches; const ics = ['pie', 'filter', 'receipt', 'print', 'calendar', 'edit', 'clock', 'check']; const col = ['#f97316', '#8b5cf6', '#0ea5e9', '#10b981', '#ec4899', '#f59e0b', '#06b6d4', '#22c55e'];
     const m = modal({ title: t('upTitle'), body: `<div class="up-top"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6l11 9 14-2 5 13 13 5-2 14 9 11-9 11 2 14-13 5-5 13-14-2-11 9-11-9-14 2-5-13-13-5 2-14-9-11 9-11-2-14 13-5 5-13 14 2z" transform="translate(5 1) scale(.9)" fill="#ffc24d"/><path d="M32 51l12 12 25-27" fill="none" stroke="#7c2d12" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg><b>${esc(t('upTitle'))}</b><span>${esc(t('upVer'))} ${APP_VERSION}</span></div>
       <ul class="up-list">${list.map((x, i) => `<li style="--c:${col[i % 8]};--k:${i}"><span>${icon(ics[i % 8])}</span><p>${esc(x)}</p></li>`).join('')}</ul>
@@ -490,6 +530,7 @@ async function boot() {
   }
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   setupUpdates();
+  if (await updateGate()) return; // the new version opens instead
   await refreshLockState();
   const t0 = S.lockOn ? inGrace() : 0; if (t0) lastActive = t0;
   if (S.lockOn && !t0) {
@@ -503,7 +544,7 @@ async function boot() {
   watchScrollers(); installDateBox(); installCalcBox(() => S.settings || {});
   startSync();
   if (signInNote) { setTimeout(() => { toast(...signInNote); document.getElementById('syncCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 500); }
-  whatsNew();
+  whatsNew(); updateInstallUI();
   S.today = isoDate();
   // Midnight rollover: refresh "today" figures if the app stays open
   setInterval(() => { if (isoDate() !== S.today) { S.today = isoDate(); renderView(false); } }, 60000);

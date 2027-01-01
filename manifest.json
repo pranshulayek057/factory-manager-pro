@@ -100,5 +100,11 @@
         }
       ]
     }
+  ],
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://pranshulayek057.github.io/factory-manager-pro/manifest.json"
+    }
   ]
 }

@@ -5,6 +5,7 @@ import { t } from './i18n.js';
 import { modal, toast, opt, field, icon, emptyState, chart, palette, askReason, avatar } from './dom.js';
 import { money, ui, tabs, bindTabs, bindFilters, rangeFields, monthRange, workerOptions, csvButton, bindCsv, kpi, today, nameOf, modeBadge, confirmDelete, undoToast, walletField, bindWallet, walletBadge, defaultWallet } from './common.js';
 import { celebrate } from './tracker.js';
+import { entryList, timeIf } from './entries.js';
 import { receiptModel, whatsappText } from './receipts.js';
 import { paperWindow, paymentPaper } from './paper.js';
 
@@ -15,6 +16,13 @@ export function render(v, ctx) {
     `<div class="card"><div class="toolbar" id="payTools"></div><div id="payBody"></div></div>`;
   bindTabs(v, st, ctx.rerender);
   ({ accounts, dash, history, ledger })[st.tab](v.querySelector('#payBody'), ctx, st, v.querySelector('#payTools'));
+  if (st.tab === 'dash') listIn(v.querySelector('#payBody'), ctx);
+}
+/** Last 5 days and every payment of a month. */
+function listIn(body, ctx) {
+  const { S } = ctx; const box = document.createElement('div'); box.className = 'el-box'; body.append(box);
+  entryList(box, S, { key: 'payments', title: t('elPayT'), open: (id) => { const p = S.data.payments.find((x) => x.id === id); if (p) receiptModal(ctx, p); }, rows: S.data.payments.filter(C.activePay).map((p) => ({ id: p.id, date: p.date, at: p.createdAt || '', time: timeIf(p.createdAt, p.date), title: p.workerName || nameOf(S, p.workerId), sub: t(p.type), note: [p.receiptNo, p.notes].filter(Boolean).join(' · '), amount: p.amountPaise, icon: p.type === 'advance' ? 'clock' : 'wallet',
+    tags: [[p.mode, '', t('mode')], p.paidFrom === 'owner' ? [t('myPocket'), 'own', t('paidFrom')] : null] })) });
 }
 const addBtn = () => `<div class="spacer"></div><button class="btn primary" id="addPay">${icon('plus')} ${t('recordPayment')}</button>`;
 const bindAdd = (root, ctx, workerId) => root.querySelector('#addPay')?.addEventListener('click', () => paymentForm(ctx, { workerId }));

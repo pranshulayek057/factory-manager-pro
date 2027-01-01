@@ -9,6 +9,7 @@ import { personalForm } from './personal.js';
 import { receiptModal } from './payments.js';
 import { purchaseModal } from './inventory.js';
 import { dataView, seriesOf, listBody, dayName } from './graphs.js';
+import { recentHtml, setRange } from './entries.js';
 import { paperWindow, paperText, expensePaper, supplierPaper, monthPaper } from './paper.js';
 
 const loc = () => (getLang() === 'hi' ? 'hi-IN' : 'en-IN');
@@ -31,7 +32,7 @@ const time = (r) => { const h = String(r.ref.date).slice(11, 16); return h ? new
 const noteOf = (r) => [r.ref.subcategory, r.source === 'personal' || r.source === 'expense' ? r.notes : ''].filter(Boolean).join(', ');
 const sum = (a) => a.reduce((s, r) => s + r.amount, 0);
 
-const fresh = (scope = '') => ({ ym: isoMonth(), kind: scope, sort: 'hi', csort: 'new', cat: '', cats: [], mode: '', wallet: '', min: 0, back: 0 });
+const fresh = (scope = '') => ({ ym: isoMonth(), kind: scope, sort: 'hi', csort: 'new', cat: '', cats: [], mode: '', wallet: '', min: 0, back: 0, lsort: 'new', q: '', lall: false });
 /** Home: this month's spending. A tap on a category opens it in Total Expenses. */
 export function expenseView(host, ctx, o) {
   const { S } = ctx; const m = monthRange(isoMonth()); const L = C.expenseLedger(S.data, { from: m.from, to: m.to }).list; const g = {}; const days = {};
@@ -66,6 +67,29 @@ export function expDash(host, ctx, scope = '') {
 
   const days = {}; for (const r of cur) days[r.date] = (days[r.date] || 0) + r.amount; const nd = daysInMonth(ui.ym); const td = isoDate(); const upto = ui.ym === nowM ? Number(td.slice(8)) : nd;
   let cardsHtml = ''; let shown = [];
+  // ---- every entry of the month, with its details; follows the month, the filters and the search
+  ui.lsort ||= 'new'; ui.q ||= '';
+  const tags = (r) => [r.mode ? `<i>${esc(r.mode)}</i>` : '', r.wallet === 'owner' && (walletOn() || r.kind === 'personal') ? `<i class="own">${esc(t('myPocket'))}</i>` : '', r.ref.hasPhoto ? `<i aria-label="${esc(t('billPhoto'))}">${icon('camera')}</i>` : ''].join('');
+  const full = (r, date) => `<button type="button" class="xd-li xd-full" data-xe="${r.source}:${r.id}">${ic(r)}<span class="xd-t"><b>${esc(who(r))}${both ? ` <small class="xd-kind">${r.kind === 'business' ? '🏭' : '🏠'}</small>` : ''}</b><small>${esc([who(r) !== label(r.category) ? label(r.category) : '', date ? dName(r.date) : '', time(r), noteOf(r)].filter(Boolean).join(' · '))}</small><span class="xd-tags">${tags(r)}</span></span><b class="num">${money(r.amount)}</b></button>`;
+  const hay = (r) => [who(r), label(r.category), noteOf(r), r.mode, r.notes, dName(r.date), (r.amount / 100).toFixed(2), String(r.amount / 100)].join(' ').toLowerCase();
+  const listRows = () => { const q = ui.q.trim().toLowerCase(); const L = q ? cur.filter((r) => q.split(/\s+/).every((w) => hay(r).includes(w))) : [...cur];
+    const when = (a, b) => a.date.localeCompare(b.date) || String(a.ref.date).localeCompare(String(b.ref.date)) || (a.at || '').localeCompare(b.at || '');
+    return L.sort({ new: (a, b) => when(b, a), old: when, hi: (a, b) => b.amount - a.amount || when(b, a), lo: (a, b) => a.amount - b.amount || when(b, a) }[ui.lsort]); };
+  const listBody = () => {
+    const L = listRows(); const LIM = 60; const cut = ui.lall ? L : L.slice(0, LIM); let h = '';
+    if (!L.length) return `<p class="xd-mut xd-none">${esc(t('xdNoMatch'))}</p>`;
+    if (ui.lsort === 'new' || ui.lsort === 'old') { const g = {}; for (const r of cut) (g[r.date] ||= []).push(r); const D = {}; for (const r of L) (D[r.date] ||= []).push(r);
+      h = Object.entries(g).map(([d, a]) => `<div class="xd-day"><span>${esc(dName(d, { weekday: 'long', day: 'numeric', month: 'short' }))}</span><span>${money(sum(D[d]))}<small> · ${D[d].length}</small></span></div>${a.map((r) => full(r, false)).join('')}`).join(''); }
+    else h = cut.map((r) => full(r, true)).join('');
+    return `${h}${L.length > cut.length ? `<button type="button" class="btn soft xd-more" data-xmore>${esc(t('xdMoreN').replace('{n}', L.length))}</button>` : ''}`;
+  };
+  const listSum = () => { const L = listRows(); return `<span>${ui.q.trim() ? esc(t('xdOf').replace('{a}', L.length).replace('{b}', cur.length)) : en1(cur.length)}</span><b>${money(sum(L))}</b>`; };
+  const listBlock = () => `<section class="card xd-all" id="xdAll"><div class="xd-ah"><div><h2>${esc(t('xdAllT'))}</h2><p class="xd-mut">${esc(mName(ui.ym))} · ${esc(t('xdAllHint'))}</p></div><div class="xd-sum" id="xdAllS">${listSum()}</div></div>
+    <div class="xd-ac"><label class="xd-q">${icon('search')}<input type="search" id="xdQ" value="${esc(ui.q)}" placeholder="${esc(t('xdSearch'))}" aria-label="${esc(t('xdSearch'))}" autocomplete="off" enterkeyhint="search"></label><div class="xd-wrap" role="group" aria-label="${esc(t('xdSortBy'))}">${[['new', 'xdNewest'], ['old', 'xdOldest'], ['hi', 'xdHi'], ['lo', 'xdLo']].map(([a, b]) => `<button type="button" class="chip ${ui.lsort === a ? 'on' : ''}" data-xls="${a}" aria-pressed="${ui.lsort === a}">${esc(t(b))}</button>`).join('')}</div></div>
+    <div class="xd-list" id="xdAllB">${listBody()}</div></section>`;
+  const recent = () => recentHtml(rows.map((r) => ({ id: `${r.source}:${r.id}`, date: r.date, at: `${r.ref.date || ''}${r.at || ''}`, title: who(r), sub: who(r) !== label(r.category) ? label(r.category) : '', time: time(r), note: noteOf(r), amount: r.amount, icon: catIcon(r.category), color: catColor(r.category), badge: both ? (r.kind === 'business' ? '🏭' : '🏠') : '', tagsHtml: tags(r) })), { attr: 'data-xe', all: ui.rall, key: `exp_${scope || 'all'}` });
+  const drawList = () => { const b = host.querySelector('#xdAllB'); if (!b) return; b.innerHTML = listBody(); host.querySelector('#xdAllS').innerHTML = listSum(); host.querySelectorAll('[data-xls]').forEach((x) => { const on = x.dataset.xls === ui.lsort; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); };
+  const toList = () => { const s = host.querySelector('#xdAll'); if (s) { const y = s.getBoundingClientRect().top + scrollY - 84; scrollTo({ top: y, behavior: still() ? 'auto' : 'smooth' }); } };
   const main = () => {
     const top = Object.entries(days).sort((a, b) => b[1] - a[1])[0]; const max = top?.[1] || 1; const off = (new Date(`${ui.ym}-01T00:00`).getDay() + 6) % 7; const wk = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(loc(), { weekday: 'narrow' }));
     const show = [...cats].sort({ hi: (a, b) => b.total - a.total, lo: (a, b) => a.total - b.total, n: (a, b) => b.count - a.count || b.total - a.total, az: (a, b) => label(a.category).localeCompare(label(b.category)) }[ui.sort]); const pocket = sum(cur.filter((r) => r.wallet === 'owner'));
@@ -80,8 +104,9 @@ export function expDash(host, ctx, scope = '') {
     <div class="xd-two"><section class="card" data-xring><h2>${esc(t('xdWhere'))}</h2><div class="xd-ring"><svg viewBox="0 0 120 120" aria-hidden="true">${ring}<text x="60" y="57" text-anchor="middle" font-size="9">${esc(t('total'))}</text><text x="60" y="71" text-anchor="middle" font-size="13" font-weight="800">${k(total)}</text></svg><div>${cats.slice(0, 7).map((c) => `<button type="button" class="xd-lg" data-xc="${esc(c.key)}" style="--c:${catColor(c.category)}"><i></i><span>${esc(label(c.category))}${kindTag(c)}</span><b>${Math.round((c.total / total) * 100)}%</b></button>`).join('')}${cats.length > 7 ? `<button type="button" class="xd-lg" data-xf="c"><i style="--c:var(--ink-4)"></i><span>+${cats.length - 7} ${esc(t('xdOther'))}</span><b>${Math.round((sum(cats.slice(7).map((c) => ({ amount: c.total }))) / total) * 100)}%</b></button>` : ''}</div></div></section>
     <section class="card"><h2>${esc(t('xdDays'))}</h2><p class="xd-mut">${esc(t('xdDaysHint'))}</p><div class="xd-heat">${wk.map((d) => `<span>${esc(d)}</span>`).join('')}${'<i></i>'.repeat(off)}${Array.from({ length: nd }, (_, i) => { const d = `${ui.ym}-${String(i + 1).padStart(2, '0')}`; const v = days[d] || 0; return `<button type="button" data-xd="${d}" ${v ? '' : 'disabled'} style="--h:${v ? Math.round(18 + Math.pow(v / max, 0.45) * 82) : 0}%" aria-label="${esc(dName(d))}: ${money(v)}">${i + 1}</button>`; }).join('')}</div></section>
     <section class="card"><h2>${esc(t('xdSix'))}</h2><p class="xd-mut">${esc(t('xdSixHint'))}</p>${bars(() => true, 150)}</section>
-    <section class="card"><h2>${esc(t('xdBig'))}</h2>${[...cur].sort((a, b) => b.amount - a.amount).slice(0, 5).map((r) => li(r)).join('')}</section></div>`
-    : `<section class="card">${fCount ? emptyState(t('xdNone'), `<button type="button" class="btn primary" data-xclr>${esc(t('xdClear'))}</button>`, 'filter') : emptyState(t('xdEmpty'), '', 'receipt')}</section>${rows.length ? `<section class="card" style="margin-top:14px"><h2>${esc(t('xdSix'))}</h2>${bars(() => true, 150)}</section>` : ''}`}`;
+    <section class="card"><div class="xd-row"><h2>${esc(t('xdBig'))}</h2><div class="spacer"></div>${cur.length > 5 ? `<button type="button" class="chip" data-xsee>${esc(t('xdSeeAll'))} ${icon('right')}</button>` : ''}</div>${[...cur].sort((a, b) => b.amount - a.amount).slice(0, 5).map((r) => li(r)).join('')}</section></div>
+    ${recent()}${listBlock()}`
+    : `<section class="card">${fCount ? emptyState(t('xdNone'), `<button type="button" class="btn primary" data-xclr>${esc(t('xdClear'))}</button>`, 'filter') : emptyState(t('xdEmpty'), '', 'receipt')}</section>${rows.length ? recent() : ''}${rows.length ? `<section class="card" style="margin-top:14px"><h2>${esc(t('xdSix'))}</h2>${bars(() => true, 150)}</section>` : ''}`}`;
   };
   const catPage = () => {
     const [kd, name] = [ui.cat.split('|')[0], ui.cat.split('|').slice(1).join('|')]; const mine = all.filter((r) => keyOf(r) === ui.cat && base(ui)(r)); const L = mine.filter((r) => r.date.slice(0, 7) === ui.ym); const tot = sum(L); const pv = sum(mine.filter((r) => r.date.slice(0, 7) === prevM));
@@ -98,6 +123,7 @@ export function expDash(host, ctx, scope = '') {
     <section class="card xd-list">${body}</section>`;
   };
   host.classList.add('xd'); host.innerHTML = ui.cat ? catPage() : main();
+  host.querySelector('#xdQ')?.addEventListener('input', (e) => { ui.q = e.target.value; ui.lall = false; drawList(); });
 
   // ---- the same categories as cards, bar graph, line graph, pie or table
   const xv = host.querySelector('#xv');
@@ -156,9 +182,10 @@ export function expDash(host, ctx, scope = '') {
   };
   host.onclick = (e) => {
     const b = e.target.closest('button,[data-xc]'); if (!b || !host.contains(b)) return; const d = b.dataset;
-    if ('xm' in d) { if (d.xm <= nowM) go(() => { ui.ym = d.xm; }); } else if ('xk' in d) go(() => { ui.kind = d.xk; ui.cats = []; }); else if ('xs' in d) go(() => { ui.sort = d.xs; }); else if ('xcs' in d) go(() => { ui.csort = d.xcs; });
+    if ('xm' in d) { if (d.xm <= nowM) go(() => { ui.ym = d.xm; ui.lall = false; }); } else if ('xk' in d) go(() => { ui.kind = d.xk; ui.cats = []; }); else if ('xs' in d) go(() => { ui.sort = d.xs; }); else if ('xcs' in d) go(() => { ui.csort = d.xcs; });
     else if ('xc' in d) { ui.back = scrollY; go(() => { ui.cat = d.xc; }, { top: true }); } else if ('xback' in d) go(() => { ui.cat = ''; }, { y: ui.back || 0 });
-    else if ('xe' in d) entry(d.xe); else if ('xd' in d) daySheet(d.xd); else if ('xbig' in d) sheet(t('xdBig'), [...cur].sort((a, c) => c.amount - a.amount).slice(0, 15)); else if ('xw' in d) sheet(t('fromMyPocket'), cur.filter((r) => r.wallet === 'owner').sort((a, c) => c.amount - a.amount)); else if ('xall' in d) sheet(mName(ui.ym), cur);
+    else if ('xe' in d) entry(d.xe); else if ('xd' in d) daySheet(d.xd); else if ('xbig' in d) sheet(t('xdBig'), [...cur].sort((a, c) => c.amount - a.amount).slice(0, 15)); else if ('xw' in d) sheet(t('fromMyPocket'), cur.filter((r) => r.wallet === 'owner').sort((a, c) => c.amount - a.amount)); else if ('xall' in d) { if (ui.lsort !== 'new' || ui.q) { ui.lsort = 'new'; ui.q = ''; host.querySelector('#xdQ').value = ''; drawList(); } toList(); }
+    else if ('xls' in d) { ui.lsort = d.xls; ui.lall = false; drawList(); } else if ('xmore' in d) { ui.lall = true; drawList(); } else if ('elrall' in d) { const y = scrollY; go(() => { ui.rall = true; }, { y }); } else if (d.rng) { const y = scrollY; setRange(`exp_${scope || 'all'}`, Number(d.rng)); go(() => { ui.rall = false; }, { y }); } else if ('xsee' in d) { ui.lsort = 'hi'; ui.q = ''; host.querySelector('#xdQ').value = ''; drawList(); toList(); }
     else if ('xf' in d) filter(d.xf === 'c'); else if ('xclr' in d) go(() => { ui.mode = ui.wallet = ''; ui.min = 0; ui.cats = []; }); else if ('xrm' in d) go(() => { if (d.xrm.startsWith('c:')) ui.cats = ui.cats.filter((x) => x !== d.xrm.slice(2)); else ui[d.xrm] = d.xrm === 'min' ? 0 : ''; });
     else if ('xadd' in d) { const c = ui.cat ? ui.cat.split('|').slice(1).join('|') : ''; (d.xadd === 'business' ? expenseForm : personalForm)(ctx, null, c); }
     else if ('xshare' in d) { const p = monthPaper(S, scope === 'personal' ? t('personalExpenses') : scope === 'business' ? t('factoryExpenses') : t('expenseLedger'), mName(ui.ym), cats.map((c) => ({ ...c, label: `${label(c.category)}${both && c.kind === 'personal' ? ` (${t('personalExp')})` : ''}` })), total); paperWindow(ctx, { paper: p, title: `${t('xdReport')} · ${mName(ui.ym)}`, text: paperText(p) }); }
